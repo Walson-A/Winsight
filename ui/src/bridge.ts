@@ -16,6 +16,23 @@ export interface TransportState {
   isPlaying: boolean;
   hasHostInfo: boolean;
   audioActive: boolean;
+  analysisBusy: boolean;
+}
+
+// Miroir de SampleAnalysis (src/analysis/SampleAnalysis.h) via analysisToVar.
+export interface SampleAnalysisState {
+  fileName: string;
+  valid: boolean;
+  error: string;
+  sampleRate: number;
+  numChannels: number;
+  durationSeconds: number;
+  bpm: number;
+  bpmCandidates: number[];
+  peakDb: number;
+  rmsDb: number;
+  crestDb: number;
+  spectralCentroidHz: number;
 }
 
 declare global {
@@ -55,4 +72,15 @@ export function onTransport(callback: (state: TransportState) => void): void {
   window.__JUCE__.backend.addEventListener("transport", (payload) => {
     callback(payload as TransportState);
   });
+}
+
+export function onAnalysis(callback: (analysis: SampleAnalysisState) => void): void {
+  window.__JUCE__.backend.addEventListener("analysis", (payload) => {
+    callback(payload as SampleAnalysisState);
+  });
+}
+
+// Ouvre le sélecteur de fichier natif ; le résultat arrive via onAnalysis.
+export function importSample(): Promise<boolean> {
+  return getNativeFunction("importSample")() as Promise<boolean>;
 }

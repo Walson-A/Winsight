@@ -28,17 +28,20 @@ juce_add_plugin(Winsight
 target_sources(Winsight PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
+    src/analysis/SampleAnalyzer.cpp
+    libs/minibpm/MiniBpm.cpp
 )
 
-target_include_directories(Winsight PRIVATE src)
+target_include_directories(Winsight PRIVATE src libs/minibpm)
+
+# Code tiers : pas de warnings /W4 dessus.
+set_source_files_properties(libs/minibpm/MiniBpm.cpp PROPERTIES COMPILE_OPTIONS "/w")
 
 target_compile_definitions(Winsight PRIVATE
     JUCE_WEB_BROWSER=1
     JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
-    # Utilisation de JUCE sous licence AGPLv3 (projet open-source) : splash screen non requis.
-    JUCE_DISPLAY_SPLASH_SCREEN=0
 )
 
 if(WINSIGHT_USE_DEV_SERVER)
@@ -62,6 +65,31 @@ target_link_libraries(Winsight
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+# ── CLI d'analyse (harnais de non-régression MIR, voir tests/) ──────────────
+juce_add_console_app(WinsightAnalyzeCli PRODUCT_NAME "winsight-analyze")
+
+target_sources(WinsightAnalyzeCli PRIVATE
+    tools/analyze_cli/main.cpp
+    src/analysis/SampleAnalyzer.cpp
+    libs/minibpm/MiniBpm.cpp
+)
+
+target_include_directories(WinsightAnalyzeCli PRIVATE src libs/minibpm)
+
+target_compile_definitions(WinsightAnalyzeCli PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+)
+
+target_link_libraries(WinsightAnalyzeCli
+    PRIVATE
+        juce::juce_audio_formats
+        juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags

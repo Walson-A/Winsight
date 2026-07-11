@@ -69,8 +69,18 @@ l'affiche.
 ## Tests
 
 ```powershell
-cd ui; npm test                  # vitest : calcul reverb, presets
+cd ui; npm test                  # vitest : calcul reverb, presets, source BPM, traits
 ```
+
+Non-régression MIR (BPM détecté sur corpus synthétique à vérités connues) :
+
+```powershell
+python tests/generate_corpus.py   # une fois (corpus gitignoré, reproductible)
+python tests/run_mir_tests.py     # verdicts OK / OCTAVE / FAIL par boucle
+```
+
+`OCTAVE` = la vérité terrain est dans les candidats mais pas en tête (ambiguïté
+double/moitié classique) : toléré et signalé, l'UI permet de corriger en un clic.
 
 pluginval (validation VST3, embarque le validator Steinberg à strictness ≥ 5) :
 

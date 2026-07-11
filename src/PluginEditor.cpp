@@ -104,6 +104,29 @@ std::optional<juce::String> devServerOrigin()
 #endif
 }
 
+juce::var analysisToVar (const SampleAnalysis& analysis)
+{
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty ("fileName", analysis.fileName);
+    obj->setProperty ("valid", analysis.valid);
+    obj->setProperty ("error", analysis.error);
+    obj->setProperty ("sampleRate", analysis.sampleRate);
+    obj->setProperty ("numChannels", analysis.numChannels);
+    obj->setProperty ("durationSeconds", analysis.durationSeconds);
+    obj->setProperty ("bpm", analysis.bpm);
+
+    juce::Array<juce::var> candidates;
+    for (const auto candidate : analysis.bpmCandidates)
+        candidates.add (candidate);
+    obj->setProperty ("bpmCandidates", candidates);
+
+    obj->setProperty ("peakDb", analysis.peakDb);
+    obj->setProperty ("rmsDb", analysis.rmsDb);
+    obj->setProperty ("crestDb", analysis.crestDb);
+    obj->setProperty ("spectralCentroidHz", analysis.spectralCentroidHz);
+    return juce::var (obj);
+}
+
 } // namespace
 
 WinsightAudioProcessorEditor::WinsightAudioProcessorEditor (WinsightAudioProcessor& p)
@@ -145,8 +168,18 @@ void WinsightAudioProcessorEditor::timerCallback()
     state->setProperty ("isPlaying", transport.isPlaying.load (std::memory_order_relaxed));
     state->setProperty ("hasHostInfo", transport.hasHostInfo.load (std::memory_order_relaxed));
     state->setProperty ("audioActive", transport.isAudioActive());
+    state->setProperty ("analysisBusy", processorRef.getAnalysisEngine().isBusy());
 
     webView.emitEventIfBrowserIsVisible ("transport", juce::var (state));
+
+    // Nouveau snapshot d'analyse ? (identité du pointeur = version ; à la
+    // réouverture de l'éditeur, lastEmittedAnalysis est nul → réhydratation.)
+    if (auto analysis = processorRef.getAnalysisEngine().getLatest();
+        analysis != nullptr && analysis != lastEmittedAnalysis)
+    {
+        lastEmittedAnalysis = analysis;
+        webView.emitEventIfBrowserIsVisible ("analysis", analysisToVar (*analysis));
+    }
 }
 
 juce::WebBrowserComponent::Options WinsightAudioProcessorEditor::makeWebViewOptions()
@@ -177,6 +210,27 @@ juce::WebBrowserComponent::Options WinsightAudioProcessorEditor::makeWebViewOpti
                                      juce::WebBrowserComponent::NativeFunctionCompletion complete)
                              {
                                  uiReady.store (true, std::memory_order_relaxed);
+                                 complete (true);
+                             })
+        .withNativeFunction ("importSample",
+                             [this] (const juce::Array<juce::var>&,
+                                     juce::WebBrowserComponent::NativeFunctionCompletion complete)
+                             {
+                                 fileChooser = std::make_unique<juce::FileChooser> (
+                                     "Choisir un sample à analyser",
+                                     juce::File{},
+                                     "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.wma");
+
+                                 fileChooser->launchAsync (
+                                     juce::FileBrowserComponent::openMode
+                                         | juce::FileBrowserComponent::canSelectFiles,
+                                     [this] (const juce::FileChooser& chooser)
+                                     {
+                                         const auto file = chooser.getResult();
+                                         if (file.existsAsFile())
+                                             processorRef.getAnalysisEngine().analyzeFile (file);
+                                     });
+
                                  complete (true);
                              });
 }

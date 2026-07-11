@@ -29,11 +29,39 @@
             <span id="timesig" class="muted">4/4</span>
             <span id="bpm-source" class="muted">en attente du host…</span>
           </div>
+          <div class="bpm-sources chips" id="bpm-sources"></div>
           <label id="manual-bpm-label" class="manual-bpm" hidden>
             BPM manuel
             <input id="manual-bpm" type="number" min="20" max="300" step="0.1" value="120" />
           </label>
         </div>
+      </section>
+
+      <section class="card">
+        <h2>Sample importé</h2>
+        <div class="sample-row">
+          <button id="import-btn" type="button">Importer un sample…</button>
+          <span id="sample-status" class="muted">aucun sample analysé</span>
+        </div>
+        <div id="sample-result" hidden>
+          <div class="results">
+            <div class="result">
+              <span class="value" id="sample-bpm">—</span>
+              <span class="label">BPM détecté</span>
+              <span class="sub" id="sample-bpm-note"></span>
+            </div>
+            <div class="result">
+              <span class="value" id="sample-duration">—</span>
+              <span class="label">durée</span>
+              <span class="sub" id="sample-format"></span>
+            </div>
+          </div>
+          <p class="muted chips-hint">Le tempo détecté peut se tromper d'octave (double/moitié) —
+          les autres lectures plausibles sont cliquables :</p>
+          <div class="chips" id="bpm-candidates"></div>
+          <div id="traits"></div>
+        </div>
+        <p id="sample-error" class="caution" hidden></p>
       </section>
 
       <section class="card">

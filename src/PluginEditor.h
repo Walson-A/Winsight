@@ -23,6 +23,9 @@ private:
     // docs/ui-bridge.md.
     std::atomic<bool> uiReady { false };
 
+    std::unique_ptr<juce::FileChooser> fileChooser;
+    std::shared_ptr<const SampleAnalysis> lastEmittedAnalysis;
+
     juce::WebBrowserComponent webView;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WinsightAudioProcessorEditor)

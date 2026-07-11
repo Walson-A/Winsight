@@ -29,11 +29,24 @@ Vérifié : 9 tests vitest (dont l'exemple de référence 140 BPM), build sans
 warnings, réactivité contrôlée dans le navigateur, pluginval strictness 10
 SUCCESS. Reste à confirmer par l'utilisateur : BPM live dans FL Studio.
 
-## M2 — Sample importé
+## M2 — Sample importé ✅ (2026-07-11)
 
-Import fichier (fonction native + drag & drop), décodage `AudioFormatManager`,
-MiniBPM + stats offline, CLI `tools/analyze_cli` (wav → key/BPM/stats texte)
-+ corpus de samples de référence dans `tests/` pour la non-régression.
+- C++ : `SampleAnalyzer` (décodage `AudioFormatManager`, MiniBPM + candidats
+  ×2/÷2, peak/RMS/crest, centroïde spectral) partagé entre le plugin et le CLI ;
+  `AnalysisEngine` (thread de fond, snapshot `shared_ptr` atomique) ; fonction
+  native `importSample` (FileChooser) ; événement `analysis` vers l'UI.
+- UI : carte sample (BPM détecté + candidats cliquables pour corriger l'octave,
+  durée/format, traits interprétés : percussivité, brillance, niveau avec
+  conseils reverb) ; choix de la source de tempo host/sample/manuel
+  (`bpmSource.ts`).
+- Harnais MIR : `tests/generate_corpus.py` (boucles batterie synthétiques à
+  BPM connus, reproductibles) + `tests/run_mir_tests.py` via le CLI.
+
+Vérifié : 15 tests vitest ; corpus 7 boucles → **4 OK, 3 OCTAVE, 0 FAIL**
+(l'erreur d'octave est l'ambiguïté ×2/÷2 attendue — la bonne valeur est dans
+les candidats, corrigeable en un clic dans l'UI) ; pluginval strictness 10.
+Import par drag & drop : reporté à M4 (le drop de fichiers OS dans une WebView2
+ne donne pas le chemin complet au JS — passera par un overlay JUCE natif).
 
 ## M3 — Tonalité (le morceau pédagogique)
 

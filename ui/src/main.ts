@@ -1,19 +1,18 @@
 import "./style.css";
 import {
   getPluginInfo,
+  importSample,
   isRunningInPlugin,
   notifyUiReady,
+  onAnalysis,
   onTransport,
+  type SampleAnalysisState,
   type TransportState,
 } from "./bridge";
-import {
-  barMs,
-  divisionLabel,
-  divisionMs,
-  reverbTimes,
-  type Division,
-} from "./reverbCalc";
+import { divisionLabel, divisionMs, reverbTimes, type Division } from "./reverbCalc";
 import { AMBIENCES, PRESETS, SOURCES, type AmbienceId, type SourceId } from "./presets";
+import { resolveBpm, type BpmSourceId } from "./bpmSource";
+import { brightness, level, percussiveness, type Trait } from "./soundTraits";
 
 const el = <T extends HTMLElement>(id: string): T => {
   const node = document.getElementById(id);
@@ -24,7 +23,8 @@ const el = <T extends HTMLElement>(id: string): T => {
 const transportPill = el<HTMLSpanElement>("transport-pill");
 const audioPill = el<HTMLSpanElement>("audio-pill");
 const bpmValue = el<HTMLSpanElement>("bpm-value");
-const bpmSource = el<HTMLSpanElement>("bpm-source");
+const bpmSourceText = el<HTMLSpanElement>("bpm-source");
+const bpmSourcesChips = el<HTMLDivElement>("bpm-sources");
 const timesig = el<HTMLSpanElement>("timesig");
 const manualBpmLabel = el<HTMLLabelElement>("manual-bpm-label");
 const manualBpmInput = el<HTMLInputElement>("manual-bpm");
@@ -38,26 +38,47 @@ const presetWhy = el<HTMLParagraphElement>("preset-why");
 const presetCaution = el<HTMLParagraphElement>("preset-caution");
 const divisionsBody = el<HTMLTableSectionElement>("divisions-table").querySelector("tbody")!;
 const pluginInfoEl = el<HTMLSpanElement>("plugin-info");
+const importBtn = el<HTMLButtonElement>("import-btn");
+const sampleStatus = el<HTMLSpanElement>("sample-status");
+const sampleResult = el<HTMLDivElement>("sample-result");
+const sampleBpmEl = el<HTMLSpanElement>("sample-bpm");
+const sampleBpmNote = el<HTMLSpanElement>("sample-bpm-note");
+const sampleDuration = el<HTMLSpanElement>("sample-duration");
+const sampleFormat = el<HTMLSpanElement>("sample-format");
+const bpmCandidatesEl = el<HTMLDivElement>("bpm-candidates");
+const traitsEl = el<HTMLDivElement>("traits");
+const sampleError = el<HTMLParagraphElement>("sample-error");
 
 interface UiState {
   hostBpm: number | null;
+  sampleBpm: number | null;
   manualBpm: number;
+  bpmChoice: BpmSourceId | null;
   timeSigNumerator: number;
   timeSigDenominator: number;
   source: SourceId;
   ambience: AmbienceId;
+  analysis: SampleAnalysisState | null;
 }
 
 const state: UiState = {
   hostBpm: null,
+  sampleBpm: null,
   manualBpm: 120,
+  bpmChoice: null,
   timeSigNumerator: 4,
   timeSigDenominator: 4,
   source: "vocal",
   ambience: "hall",
+  analysis: null,
 };
 
-const currentBpm = (): number => state.hostBpm ?? state.manualBpm;
+const currentResolution = () =>
+  resolveBpm(state.bpmChoice, {
+    hostBpm: state.hostBpm,
+    sampleBpm: state.sampleBpm,
+    manualBpm: state.manualBpm,
+  });
 
 const fmtMs = (ms: number): string =>
   ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms.toFixed(1)} ms`;
@@ -65,10 +86,16 @@ const fmtMs = (ms: number): string =>
 const fmtBars = (bars: number): string =>
   bars === 1 ? "1 mesure" : bars < 1 ? `${bars} mesure` : `${bars} mesures`;
 
+const SOURCE_LABELS: Record<BpmSourceId, { chip: string; detail: string }> = {
+  host: { chip: "Host", detail: "tempo du host (FL Studio)" },
+  sample: { chip: "Sample", detail: "tempo du sample importé" },
+  manual: { chip: "Manuel", detail: "tempo saisi à la main" },
+};
+
 const DIVISION_TABLE_BASES = [4, 8, 16, 32, 64, 128];
 
 function renderRecommendation(): void {
-  const bpm = currentBpm();
+  const { bpm } = currentResolution();
   const preset = PRESETS[state.source][state.ambience];
   const times = reverbTimes(
     bpm,
@@ -89,7 +116,7 @@ function renderRecommendation(): void {
 }
 
 function renderDivisionsTable(): void {
-  const bpm = currentBpm();
+  const { bpm } = currentResolution();
   divisionsBody.replaceChildren(
     ...DIVISION_TABLE_BASES.map((base) => {
       const row = document.createElement("tr");
@@ -109,21 +136,135 @@ function renderDivisionsTable(): void {
 }
 
 function renderTempo(): void {
-  bpmValue.textContent = currentBpm().toFixed(currentBpm() % 1 === 0 ? 0 : 1);
+  const resolution = currentResolution();
+
+  bpmValue.textContent = resolution.bpm.toFixed(resolution.bpm % 1 === 0 ? 0 : 1);
   timesig.textContent = `${state.timeSigNumerator}/${state.timeSigDenominator}`;
-  bpmSource.textContent =
-    state.hostBpm !== null ? "tempo du host (FL Studio)" : "tempo manuel (pas d'info host)";
-  manualBpmLabel.hidden = state.hostBpm !== null;
+  bpmSourceText.textContent = SOURCE_LABELS[resolution.source].detail;
+  manualBpmLabel.hidden = resolution.source !== "manual";
+
+  const availability: Record<BpmSourceId, boolean> = {
+    host: state.hostBpm !== null,
+    sample: state.sampleBpm !== null,
+    manual: true,
+  };
+
+  bpmSourcesChips.replaceChildren(
+    ...(["host", "sample", "manual"] as const).map((id) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.textContent = SOURCE_LABELS[id].chip;
+      chip.disabled = !availability[id];
+      chip.classList.toggle("chip-active", resolution.source === id);
+      chip.addEventListener("click", () => {
+        state.bpmChoice = id;
+        renderAll();
+      });
+      return chip;
+    })
+  );
+}
+
+function renderTraits(analysis: SampleAnalysisState): void {
+  const traits: Array<[string, string, Trait]> = [
+    ["Percussivité", `${analysis.crestDb.toFixed(1)} dB de crête/RMS`, percussiveness(analysis.crestDb)],
+    ["Brillance", `centroïde ${Math.round(analysis.spectralCentroidHz)} Hz`, brightness(analysis.spectralCentroidHz)],
+    ["Niveau", `peak ${analysis.peakDb.toFixed(1)} dBFS`, level(analysis.peakDb)],
+  ];
+
+  traitsEl.replaceChildren(
+    ...traits.map(([name, measure, trait]) => {
+      const row = document.createElement("div");
+      row.className = "trait";
+
+      const head = document.createElement("div");
+      head.className = "trait-head";
+      const nameEl = document.createElement("span");
+      nameEl.className = "trait-name";
+      nameEl.textContent = name;
+      const valueEl = document.createElement("span");
+      valueEl.className = "trait-value";
+      valueEl.textContent = trait.label;
+      const measureEl = document.createElement("span");
+      measureEl.className = "muted";
+      measureEl.textContent = measure;
+      head.append(nameEl, valueEl, measureEl);
+
+      const advice = document.createElement("p");
+      advice.className = "muted trait-advice";
+      advice.textContent = trait.advice;
+
+      row.append(head, advice);
+      return row;
+    })
+  );
+}
+
+function renderSample(): void {
+  const analysis = state.analysis;
+
+  if (analysis === null) {
+    sampleResult.hidden = true;
+    sampleError.hidden = true;
+    return;
+  }
+
+  if (!analysis.valid) {
+    sampleResult.hidden = true;
+    sampleError.hidden = false;
+    sampleError.textContent = `${analysis.fileName} : ${analysis.error}`;
+    sampleStatus.textContent = "échec de l'analyse";
+    return;
+  }
+
+  sampleError.hidden = true;
+  sampleResult.hidden = false;
+  sampleStatus.textContent = analysis.fileName;
+
+  const detected = analysis.bpm > 0;
+  sampleBpmEl.textContent = detected ? analysis.bpm.toFixed(1) : "—";
+  sampleBpmNote.textContent = detected
+    ? state.sampleBpm !== null && Math.abs(state.sampleBpm - analysis.bpm) > 0.05
+      ? `candidat choisi : ${state.sampleBpm.toFixed(1)}`
+      : "meilleure estimation"
+    : "pas de tempo détectable (clip trop court ?)";
+
+  const minutes = Math.floor(analysis.durationSeconds / 60);
+  const seconds = analysis.durationSeconds - minutes * 60;
+  sampleDuration.textContent =
+    minutes > 0 ? `${minutes}:${seconds.toFixed(1).padStart(4, "0")}` : `${seconds.toFixed(2)} s`;
+  sampleFormat.textContent = `${Math.round(analysis.sampleRate)} Hz · ${analysis.numChannels === 1 ? "mono" : `${analysis.numChannels} canaux`}`;
+
+  bpmCandidatesEl.replaceChildren(
+    ...analysis.bpmCandidates.slice(0, 6).map((candidate) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.textContent = candidate.toFixed(1);
+      const active = state.sampleBpm !== null && Math.abs(state.sampleBpm - candidate) < 0.05;
+      chip.classList.toggle("chip-active", active);
+      chip.addEventListener("click", () => {
+        state.sampleBpm = candidate;
+        state.bpmChoice = "sample";
+        renderAll();
+      });
+      return chip;
+    })
+  );
+
+  renderTraits(analysis);
 }
 
 function renderAll(): void {
   renderTempo();
   renderRecommendation();
   renderDivisionsTable();
+  renderSample();
 }
 
 function onTransportState(t: TransportState): void {
-  const previousBpm = currentBpm();
+  const before = JSON.stringify(currentResolution()) + timesig.textContent;
 
   state.hostBpm = t.hasHostInfo && t.bpm > 0 ? t.bpm : null;
   state.timeSigNumerator = t.timeSigNumerator;
@@ -137,10 +278,16 @@ function onTransportState(t: TransportState): void {
     ? ""
     : "FL n'appelle plus le plugin — vérifie « Allow smart disable » dans le wrapper.";
 
-  if (currentBpm() !== previousBpm || timesig.textContent !== `${t.timeSigNumerator}/${t.timeSigDenominator}`)
-    renderAll();
-  else
-    renderTempo();
+  if (t.analysisBusy) sampleStatus.textContent = "analyse en cours…";
+
+  const after = JSON.stringify(currentResolution()) + `${t.timeSigNumerator}/${t.timeSigDenominator}`;
+  if (before !== after) renderAll();
+}
+
+function onAnalysisState(analysis: SampleAnalysisState): void {
+  state.analysis = analysis;
+  state.sampleBpm = analysis.valid && analysis.bpm > 0 ? analysis.bpm : null;
+  renderAll();
 }
 
 function populateSelectors(): void {
@@ -174,6 +321,9 @@ function populateSelectors(): void {
       renderAll();
     }
   });
+  importBtn.addEventListener("click", () => {
+    void importSample();
+  });
 }
 
 populateSelectors();
@@ -181,12 +331,15 @@ renderAll();
 
 if (isRunningInPlugin()) {
   onTransport(onTransportState);
+  onAnalysis(onAnalysisState);
   getPluginInfo()
     .then((info) => { pluginInfoEl.textContent = `${info.name} v${info.version}`; })
     .catch(() => { pluginInfoEl.textContent = ""; });
   notifyUiReady();
 } else {
-  bpmSource.textContent = "dev navigateur — tempo manuel";
+  bpmSourceText.textContent = "dev navigateur — tempo manuel";
   transportPill.textContent = "hors plugin";
   audioPill.hidden = true;
+  importBtn.disabled = true;
+  sampleStatus.textContent = "import disponible uniquement dans le plugin";
 }

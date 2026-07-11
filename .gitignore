@@ -5,3 +5,4 @@ ui/dist/
 *.user
 CMakeUserPresets.json
 libs/webview2/
+tests/corpus/
