@@ -5,6 +5,7 @@ import {
   isRunningInPlugin,
   notifyUiReady,
   onAnalysis,
+  onDragOver,
   onTransport,
   type SampleAnalysisState,
   type TransportState,
@@ -43,6 +44,10 @@ const sampleStatus = el<HTMLSpanElement>("sample-status");
 const liveKeyCard = el<HTMLElement>("live-key-card");
 const liveKeyEl = el<HTMLSpanElement>("live-key");
 const liveKeyNote = el<HTMLSpanElement>("live-key-note");
+const liveChromaEl = el<HTMLDivElement>("live-chroma");
+const sampleChromaEl = el<HTMLDivElement>("sample-chroma");
+const dropOverlay = el<HTMLDivElement>("drop-overlay");
+const dropHint = el<HTMLSpanElement>("drop-hint");
 const sampleResult = el<HTMLDivElement>("sample-result");
 const sampleBpmEl = el<HTMLSpanElement>("sample-bpm");
 const sampleBpmNote = el<HTMLSpanElement>("sample-bpm-note");
@@ -98,6 +103,46 @@ const SOURCE_LABELS: Record<BpmSourceId, { chip: string; detail: string }> = {
 };
 
 const DIVISION_TABLE_BASES = [4, 8, 16, 32, 64, 128];
+
+const PITCH_LABELS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+// Barres de chromagramme : construites une fois par conteneur, puis seules
+// les hauteurs sont mises à jour (appelé jusqu'à 15×/s pour le live).
+function renderChroma(container: HTMLDivElement, values: number[], rootPc: number): void {
+  if (container.childElementCount === 0) {
+    for (const label of PITCH_LABELS) {
+      const bar = document.createElement("div");
+      bar.className = "cbar";
+      const track = document.createElement("div");
+      track.className = "cbar-track";
+      const fill = document.createElement("div");
+      fill.className = "cbar-fill";
+      track.appendChild(fill);
+      const name = document.createElement("span");
+      name.className = "cbar-label";
+      name.textContent = label;
+      bar.append(track, name);
+      container.appendChild(bar);
+    }
+  }
+
+  for (let pc = 0; pc < 12; pc++) {
+    const bar = container.children[pc] as HTMLDivElement;
+    const fill = bar.querySelector<HTMLDivElement>(".cbar-fill")!;
+    fill.style.height = `${Math.round((values[pc] ?? 0) * 100)}%`;
+    bar.classList.toggle("cbar-root", pc === rootPc);
+  }
+}
+
+let overlayTimeout: ReturnType<typeof setTimeout> | undefined;
+
+function setDropOverlay(active: boolean): void {
+  clearTimeout(overlayTimeout);
+  dropOverlay.hidden = !active;
+  // Filet de sécurité : si le signal « drag terminé » se perd (drop hors
+  // fenêtre…), l'overlay se retire tout seul.
+  if (active) overlayTimeout = setTimeout(() => (dropOverlay.hidden = true), 900);
+}
 
 function renderRecommendation(): void {
   const { bpm } = currentResolution();
@@ -252,6 +297,9 @@ function renderSample(): void {
     minutes > 0 ? `${minutes}:${seconds.toFixed(1).padStart(4, "0")}` : `${seconds.toFixed(2)} s`;
   sampleFormat.textContent = `${Math.round(analysis.sampleRate)} Hz · ${analysis.numChannels === 1 ? "mono" : `${analysis.numChannels} canaux`}`;
 
+  renderChroma(sampleChromaEl, analysis.chroma ?? new Array(12).fill(0),
+    analysis.keyValid ? analysis.keyRoot : -1);
+
   bpmCandidatesEl.replaceChildren(
     ...analysis.bpmCandidates.slice(0, 6).map((candidate) => {
       const chip = document.createElement("button");
@@ -310,6 +358,16 @@ function onTransportState(t: TransportState): void {
     liveKeyNote.title = "";
   }
 
+  renderChroma(
+    liveChromaEl,
+    Array.isArray(t.liveChroma) ? t.liveChroma : new Array(12).fill(0),
+    t.liveKeyValid ? t.liveKeyRoot : -1
+  );
+
+  dropHint.textContent = t.dropSupported
+    ? "ou glisse un fichier n'importe où sur la fenêtre"
+    : "(glisser-déposer indisponible — utilise le bouton)";
+
   const after = JSON.stringify(currentResolution()) + `${t.timeSigNumerator}/${t.timeSigDenominator}`;
   if (before !== after) renderAll();
 }
@@ -362,6 +420,7 @@ renderAll();
 if (isRunningInPlugin()) {
   onTransport(onTransportState);
   onAnalysis(onAnalysisState);
+  onDragOver(setDropOverlay);
   getPluginInfo()
     .then((info) => { pluginInfoEl.textContent = `${info.name} v${info.version}`; })
     .catch(() => { pluginInfoEl.textContent = ""; });
@@ -373,4 +432,5 @@ if (isRunningInPlugin()) {
   importBtn.disabled = true;
   sampleStatus.textContent = "import disponible uniquement dans le plugin";
   liveKeyCard.hidden = true;
+  dropHint.textContent = "";
 }

@@ -11,6 +11,7 @@
 struct LiveKeyState
 {
     KeyResult key;
+    Chroma chroma {};
     double seconds = 0.0;   // matière harmonique accumulée
 };
 
@@ -132,6 +133,7 @@ private:
 
         auto state = std::make_shared<LiveKeyState>();
         state->key = estimateKey (liveChromagram.getChroma());
+        state->chroma = liveChromagram.getChroma();
         state->seconds = liveChromagram.getSecondsAccumulated();
         liveKey.store (std::shared_ptr<const LiveKeyState> (std::move (state)),
                        std::memory_order_release);

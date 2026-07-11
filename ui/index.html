@@ -8,9 +8,12 @@
   <body>
     <main id="app">
       <header>
-        <div>
-          <h1>Winsight</h1>
-          <p class="tagline">analyseur-conseiller reverb — le signal ressort inchangé</p>
+        <div class="brand">
+          <div class="logo" aria-hidden="true">W</div>
+          <div>
+            <h1>Winsight</h1>
+            <p class="tagline">analyseur-conseiller reverb · le signal ressort inchangé</p>
+          </div>
         </div>
         <div class="pills">
           <span id="transport-pill" class="pill">—</span>
@@ -18,47 +21,75 @@
         </div>
       </header>
 
-      <section class="card">
-        <h2>Tempo</h2>
-        <div class="tempo-row">
-          <div class="bpm-display">
-            <span id="bpm-value">—</span>
-            <span class="unit">BPM</span>
-          </div>
-          <div class="tempo-meta">
-            <span id="timesig" class="muted">4/4</span>
-            <span id="bpm-source" class="muted">en attente du host…</span>
+      <div class="grid-2">
+        <section class="card">
+          <h2>Tempo</h2>
+          <div class="tempo-row">
+            <div class="bpm-display">
+              <span id="bpm-value">—</span>
+              <span class="unit">BPM</span>
+            </div>
+            <div class="tempo-meta">
+              <span id="timesig" class="badge">4/4</span>
+              <span id="bpm-source" class="muted">en attente du host…</span>
+            </div>
           </div>
           <div class="bpm-sources chips" id="bpm-sources"></div>
           <label id="manual-bpm-label" class="manual-bpm" hidden>
             BPM manuel
             <input id="manual-bpm" type="number" min="20" max="300" step="0.1" value="120" />
           </label>
-        </div>
-      </section>
+        </section>
 
-      <section class="card" id="live-key-card">
-        <h2>Tonalité du flux (live)</h2>
-        <div class="results">
-          <div class="result">
-            <span class="value" id="live-key">—</span>
-            <span class="label">tonalité</span>
-            <span class="sub" id="live-key-note">en écoute…</span>
+        <section class="card card-live" id="live-key-card">
+          <h2>Tonalité du flux <span class="h2-tag">live</span></h2>
+          <div class="live-row">
+            <div class="result">
+              <span class="value value-live" id="live-key">—</span>
+              <span class="sub" id="live-key-note">en écoute…</span>
+            </div>
+            <div class="chroma chroma-live" id="live-chroma" aria-hidden="true"></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>Recommandation reverb</h2>
+        <div class="reco-row">
+          <div class="selectors">
+            <label>Source
+              <select id="source-select"></select>
+            </label>
+            <label>Ambiance
+              <select id="ambience-select"></select>
+            </label>
+          </div>
+          <div class="results">
+            <div class="result">
+              <span class="value" id="predelay-ms">—</span>
+              <span class="label">pre-delay</span>
+              <span class="sub" id="predelay-div"></span>
+            </div>
+            <div class="result">
+              <span class="value" id="decay-ms">—</span>
+              <span class="label">decay</span>
+              <span class="sub" id="decay-bars"></span>
+            </div>
           </div>
         </div>
-        <p class="muted live-hint">Estimée sur une fenêtre glissante (~12 s) : elle se précise
-        avec la matière harmonique accumulée et suit le morceau. À l'arrêt, la dernière
-        estimation reste affichée.</p>
+        <p id="preset-why" class="muted why"></p>
+        <p id="preset-caution" class="caution" hidden></p>
       </section>
 
       <section class="card">
         <h2>Sample importé</h2>
         <div class="sample-row">
           <button id="import-btn" type="button">Importer un sample…</button>
-          <span id="sample-status" class="muted">aucun sample analysé</span>
+          <span id="drop-hint" class="muted">ou glisse un fichier n'importe où sur la fenêtre</span>
+          <span id="sample-status" class="badge badge-file">aucun sample analysé</span>
         </div>
         <div id="sample-result" hidden>
-          <div class="results">
+          <div class="results results-sample">
             <div class="result">
               <span class="value" id="sample-bpm">—</span>
               <span class="label">BPM détecté</span>
@@ -74,6 +105,7 @@
               <span class="label">durée</span>
               <span class="sub" id="sample-format"></span>
             </div>
+            <div class="chroma" id="sample-chroma" aria-hidden="true"></div>
           </div>
           <p class="muted chips-hint">Le tempo détecté peut se tromper d'octave (double/moitié) —
           les autres lectures plausibles sont cliquables :</p>
@@ -81,32 +113,6 @@
           <div id="traits"></div>
         </div>
         <p id="sample-error" class="caution" hidden></p>
-      </section>
-
-      <section class="card">
-        <h2>Recommandation reverb</h2>
-        <div class="selectors">
-          <label>Source
-            <select id="source-select"></select>
-          </label>
-          <label>Ambiance
-            <select id="ambience-select"></select>
-          </label>
-        </div>
-        <div class="results">
-          <div class="result">
-            <span class="value" id="predelay-ms">—</span>
-            <span class="label">pre-delay</span>
-            <span class="sub" id="predelay-div"></span>
-          </div>
-          <div class="result">
-            <span class="value" id="decay-ms">—</span>
-            <span class="label">decay</span>
-            <span class="sub" id="decay-bars"></span>
-          </div>
-        </div>
-        <p id="preset-why" class="muted"></p>
-        <p id="preset-caution" class="caution" hidden></p>
       </section>
 
       <section class="card">
@@ -120,11 +126,20 @@
       </section>
 
       <footer class="muted">
-        <span>Reporte ces valeurs dans ta reverb — le decay affiché est une cible musicale
-        (fin de queue sur une fin de mesure), les reverbs ne définissent pas toutes le decay pareil.</span>
+        <span>Le decay affiché est une cible musicale (fin de queue sur une fin de mesure) —
+        les reverbs ne définissent pas toutes le decay pareil : ajuste à l'oreille.</span>
         <span id="plugin-info"></span>
       </footer>
     </main>
+
+    <div id="drop-overlay" hidden>
+      <div class="drop-box">
+        <div class="drop-icon" aria-hidden="true">⤓</div>
+        <div class="drop-title">Relâche pour analyser</div>
+        <div class="drop-sub">wav · aiff · flac · ogg · mp3 · wma</div>
+      </div>
+    </div>
+
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

@@ -23,6 +23,9 @@ export interface TransportState {
   liveKeyStrength: number;
   liveKeyMargin: number;
   liveKeySeconds: number;
+  liveKeyRoot: number;
+  liveChroma: number[] | null;
+  dropSupported: boolean;
 }
 
 // Miroir de SampleAnalysis (src/analysis/SampleAnalysis.h) via analysisToVar.
@@ -39,6 +42,8 @@ export interface SampleAnalysisState {
   rmsDb: number;
   crestDb: number;
   spectralCentroidHz: number;
+  chroma: number[];
+  keyRoot: number;
   keyValid: boolean;
   keyName: string;
   keyCamelot: string;
@@ -94,4 +99,11 @@ export function onAnalysis(callback: (analysis: SampleAnalysisState) => void): v
 // Ouvre le sélecteur de fichier natif ; le résultat arrive via onAnalysis.
 export function importSample(): Promise<boolean> {
   return getNativeFunction("importSample")() as Promise<boolean>;
+}
+
+// Émis par le C++ pendant un drag de fichier au-dessus de la fenêtre.
+export function onDragOver(callback: (active: boolean) => void): void {
+  window.__JUCE__.backend.addEventListener("dragOver", (payload) => {
+    callback(Boolean((payload as { active: boolean }).active));
+  });
 }

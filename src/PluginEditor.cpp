@@ -2,12 +2,34 @@
 
 #include <map>
 
+#if JUCE_WINDOWS
+ #define WIN32_LEAN_AND_MEAN
+ #define NOMINMAX
+ #include <windows.h>
+ #include <ole2.h>
+#endif
+
 #if WINSIGHT_HAS_EMBEDDED_UI
  #include "BinaryData.h"
 #endif
 
 namespace
 {
+
+bool isSupportedAudioFile (const juce::File& file)
+{
+    return file.hasFileExtension ("wav;aif;aiff;flac;ogg;mp3;wma");
+}
+
+#if JUCE_WINDOWS
+BOOL CALLBACK revokeChildDropTarget (HWND hwnd, LPARAM lParam)
+{
+    if (RevokeDragDrop (hwnd) == S_OK)
+        *reinterpret_cast<bool*> (lParam) = true;
+
+    return TRUE;
+}
+#endif
 
 const char* mimeForExtension (const juce::String& extension)
 {
@@ -104,6 +126,20 @@ std::optional<juce::String> devServerOrigin()
 #endif
 }
 
+// Chromagramme normalisé (max = 1) prêt pour l'affichage en barres.
+juce::var chromaToVar (const std::array<double, 12>& chroma)
+{
+    auto maxValue = 0.0;
+    for (const auto value : chroma)
+        maxValue = juce::jmax (maxValue, value);
+
+    juce::Array<juce::var> values;
+    for (const auto value : chroma)
+        values.add (maxValue > 0.0 ? value / maxValue : 0.0);
+
+    return values;
+}
+
 juce::var analysisToVar (const SampleAnalysis& analysis)
 {
     auto* obj = new juce::DynamicObject();
@@ -125,7 +161,9 @@ juce::var analysisToVar (const SampleAnalysis& analysis)
     obj->setProperty ("crestDb", analysis.crestDb);
     obj->setProperty ("spectralCentroidHz", analysis.spectralCentroidHz);
 
+    obj->setProperty ("chroma", chromaToVar (analysis.chroma));
     obj->setProperty ("keyValid", analysis.keyValid);
+    obj->setProperty ("keyRoot", analysis.keyValid ? analysis.keyRootPitchClass : -1);
     obj->setProperty ("keyName", analysis.keyName);
     obj->setProperty ("keyCamelot", analysis.keyCamelot);
     obj->setProperty ("keyStrength", analysis.keyStrength);
@@ -141,13 +179,6 @@ WinsightAudioProcessorEditor::WinsightAudioProcessorEditor (WinsightAudioProcess
       webView (makeWebViewOptions())
 {
     addAndMakeVisible (webView);
-    addAndMakeVisible (dropZone);
-
-    dropZone.onFileDropped = [this] (const juce::File& file)
-    {
-        processorRef.getAnalysisEngine().analyzeFile (file);
-    };
-    dropZone.onClick = [this] { openSampleChooser(); };
 
 #ifdef WINSIGHT_DEV_SERVER_URL
     webView.goToURL (WINSIGHT_DEV_SERVER_URL);
@@ -164,9 +195,72 @@ WinsightAudioProcessorEditor::WinsightAudioProcessorEditor (WinsightAudioProcess
 
 void WinsightAudioProcessorEditor::resized()
 {
-    auto bounds = getLocalBounds();
-    dropZone.setBounds (bounds.removeFromBottom (52));
-    webView.setBounds (bounds);
+    webView.setBounds (getLocalBounds());
+}
+
+bool WinsightAudioProcessorEditor::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (const auto& path : files)
+        if (isSupportedAudioFile (juce::File (path)))
+            return true;
+
+    return false;
+}
+
+void WinsightAudioProcessorEditor::fileDragEnter (const juce::StringArray&, int, int)
+{
+    sendDragOverlay (true);
+}
+
+void WinsightAudioProcessorEditor::fileDragMove (const juce::StringArray&, int, int)
+{
+    sendDragOverlay (true);
+}
+
+void WinsightAudioProcessorEditor::fileDragExit (const juce::StringArray&)
+{
+    sendDragOverlay (false);
+}
+
+void WinsightAudioProcessorEditor::filesDropped (const juce::StringArray& files, int, int)
+{
+    sendDragOverlay (false);
+
+    for (const auto& path : files)
+    {
+        const juce::File file (path);
+
+        if (isSupportedAudioFile (file))
+        {
+            processorRef.getAnalysisEngine().analyzeFile (file);
+            return;
+        }
+    }
+}
+
+void WinsightAudioProcessorEditor::sendDragOverlay (bool active)
+{
+    if (! uiReady.load (std::memory_order_relaxed))
+        return;
+
+    auto* payload = new juce::DynamicObject();
+    payload->setProperty ("active", active);
+    webView.emitEventIfBrowserIsVisible ("dragOver", juce::var (payload));
+}
+
+void WinsightAudioProcessorEditor::revokeWebViewDropTargets()
+{
+#if JUCE_WINDOWS
+    if (auto* peer = getPeer())
+    {
+        bool revoked = false;
+        EnumChildWindows ((HWND) peer->getNativeHandle(), revokeChildDropTarget,
+                          reinterpret_cast<LPARAM> (&revoked));
+
+        if (revoked)
+            dropTargetsRevoked = true;
+    }
+#endif
 }
 
 void WinsightAudioProcessorEditor::openSampleChooser()
@@ -188,6 +282,11 @@ void WinsightAudioProcessorEditor::openSampleChooser()
 
 void WinsightAudioProcessorEditor::timerCallback()
 {
+    // La WebView2 crée (et peut recréer) ses fenêtres enfants de façon
+    // asynchrone : on re-désenregistre leurs cibles de drop ~1×/s.
+    if (++timerTicks % 15 == 1)
+        revokeWebViewDropTargets();
+
     if (! uiReady.load (std::memory_order_relaxed))
         return;
 
@@ -210,6 +309,9 @@ void WinsightAudioProcessorEditor::timerCallback()
     state->setProperty ("liveKeyStrength", hasLiveKey ? live->key.strength : 0.0);
     state->setProperty ("liveKeyMargin", hasLiveKey ? live->key.margin : 0.0);
     state->setProperty ("liveKeySeconds", live != nullptr ? live->seconds : 0.0);
+    state->setProperty ("liveKeyRoot", hasLiveKey ? live->key.rootPitchClass : -1);
+    state->setProperty ("liveChroma", live != nullptr ? chromaToVar (live->chroma) : juce::var());
+    state->setProperty ("dropSupported", dropTargetsRevoked);
 
     webView.emitEventIfBrowserIsVisible ("transport", juce::var (state));
 
