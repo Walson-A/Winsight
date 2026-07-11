@@ -1,0 +1,7 @@
+build/
+ui/node_modules/
+ui/dist/
+.vs/
+*.user
+CMakeUserPresets.json
+libs/webview2/

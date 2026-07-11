@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Winsight</title>
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <div>
+          <h1>Winsight</h1>
+          <p class="tagline">analyseur-conseiller reverb — le signal ressort inchangé</p>
+        </div>
+        <div class="pills">
+          <span id="transport-pill" class="pill">—</span>
+          <span id="audio-pill" class="pill">—</span>
+        </div>
+      </header>
+
+      <section class="card">
+        <h2>Tempo</h2>
+        <div class="tempo-row">
+          <div class="bpm-display">
+            <span id="bpm-value">—</span>
+            <span class="unit">BPM</span>
+          </div>
+          <div class="tempo-meta">
+            <span id="timesig" class="muted">4/4</span>
+            <span id="bpm-source" class="muted">en attente du host…</span>
+          </div>
+          <label id="manual-bpm-label" class="manual-bpm" hidden>
+            BPM manuel
+            <input id="manual-bpm" type="number" min="20" max="300" step="0.1" value="120" />
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Recommandation reverb</h2>
+        <div class="selectors">
+          <label>Source
+            <select id="source-select"></select>
+          </label>
+          <label>Ambiance
+            <select id="ambience-select"></select>
+          </label>
+        </div>
+        <div class="results">
+          <div class="result">
+            <span class="value" id="predelay-ms">—</span>
+            <span class="label">pre-delay</span>
+            <span class="sub" id="predelay-div"></span>
+          </div>
+          <div class="result">
+            <span class="value" id="decay-ms">—</span>
+            <span class="label">decay</span>
+            <span class="sub" id="decay-bars"></span>
+          </div>
+        </div>
+        <p id="preset-why" class="muted"></p>
+        <p id="preset-caution" class="caution" hidden></p>
+      </section>
+
+      <section class="card">
+        <h2>Divisions au tempo courant</h2>
+        <table id="divisions-table">
+          <thead>
+            <tr><th>division</th><th>droite</th><th>pointée</th><th>triolet</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <footer class="muted">
+        <span>Reporte ces valeurs dans ta reverb — le decay affiché est une cible musicale
+        (fin de queue sur une fin de mesure), les reverbs ne définissent pas toutes le decay pareil.</span>
+        <span id="plugin-info"></span>
+      </footer>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
