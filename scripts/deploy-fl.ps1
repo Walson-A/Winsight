@@ -9,13 +9,29 @@ if (-not (Test-Path "$source\Contents")) {
     exit 1
 }
 
+# La réussite se vérifie sur l'horodatage du binaire (une simple existence
+# validerait à tort une ancienne version restée en place).
+$sourceBinary = "$source\Contents\x86_64-win\Winsight.vst3"
+$destBinary = "$dest\Winsight.vst3\Contents\x86_64-win\Winsight.vst3"
+
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Copy-Item -Recurse -Force $source $dest
-    Write-Host "OK : $dest\Winsight.vst3"
 }
 else {
-    Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile', '-Command', "Copy-Item -Recurse -Force '$source' '$dest'"
-    if (Test-Path "$dest\Winsight.vst3\Contents") { Write-Host "OK : $dest\Winsight.vst3" }
-    else { Write-Error "La copie n'a pas abouti (UAC refusée ?)" }
+    try {
+        Start-Process powershell -Verb RunAs -Wait -ErrorAction Stop -ArgumentList '-NoProfile', '-Command', "Copy-Item -Recurse -Force '$source' '$dest'"
+    }
+    catch {
+        Write-Error "Élévation refusée ou annulée — rien n'a été copié."
+        exit 1
+    }
+}
+
+if ((Test-Path $destBinary) -and (Get-Item $destBinary).LastWriteTime -ge (Get-Item $sourceBinary).LastWriteTime) {
+    Write-Host "OK : $dest\Winsight.vst3 (version du $((Get-Item $destBinary).LastWriteTime))"
+}
+else {
+    Write-Error "Le binaire déployé est plus ancien que le build — copie non effectuée."
+    exit 1
 }
