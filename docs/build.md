@@ -46,9 +46,16 @@ Sorties :
 
 ⚠️ Un `.vst3` moderne est un **dossier-bundle** (`Winsight.vst3\Contents\…`) :
 toujours copier le dossier entier. Éviter les dossiers custom type
-`C:\FL Studio\VST` pour les VST3 : ils sont pensés pour les VST2 (.dll) ; les
-emplacements fiables sont `%LOCALAPPDATA%\Programs\Common\VST3` (par
-utilisateur) et `C:\Program Files\Common Files\VST3` (machine, admin requis).
+`C:\FL Studio\VST` pour les VST3 : ils sont pensés pour les VST2 (.dll).
+
+**Sur cette machine, le Plugin Manager de FL ne scanne que
+`C:\Program Files\Common Files\VST3`** (vérifié dans ses « Plugin search
+paths ») — il ignore le dossier par utilisateur. Après un build, déployer pour
+FL avec :
+
+```powershell
+pwsh scripts/deploy-fl.ps1     # copie élevée (invite UAC à accepter)
+```
 
 Dans FL Studio après un premier déploiement : Options → **Manage plugins** →
 **Find installed plugins** (relancer le scan), puis dans la liste des résultats
