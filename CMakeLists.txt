@@ -22,7 +22,10 @@ juce_add_plugin(Winsight
     IS_MIDI_EFFECT FALSE
     NEEDS_WEBVIEW2 TRUE
     NEEDS_WEB_BROWSER TRUE
-    COPY_PLUGIN_AFTER_BUILD FALSE
+    # Déploiement auto dans le dossier VST3 par utilisateur (pas de droits
+    # admin requis, scanné par FL Studio) : chaque build est testable direct.
+    COPY_PLUGIN_AFTER_BUILD TRUE
+    VST3_COPY_DIR "$ENV{LOCALAPPDATA}/Programs/Common/VST3"
 )
 
 target_sources(Winsight PRIVATE

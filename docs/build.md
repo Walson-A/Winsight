@@ -38,10 +38,22 @@ cmake --build build --config Release --parallel
 ```
 
 Sorties :
-- `build\Winsight_artefacts\Release\VST3\Winsight.vst3` → copier dans
-  `C:\Program Files\Common Files\VST3` puis rescanner dans FL.
+- `build\Winsight_artefacts\Release\VST3\Winsight.vst3`, **copié automatiquement**
+  après build dans `%LOCALAPPDATA%\Programs\Common\VST3` (emplacement VST3
+  par utilisateur du standard Steinberg — pas de droits admin, scanné par FL).
 - `build\Winsight_artefacts\Release\Standalone\Winsight.exe` → harnais de dev
   quotidien, aucune DAW nécessaire.
+
+⚠️ Un `.vst3` moderne est un **dossier-bundle** (`Winsight.vst3\Contents\…`) :
+toujours copier le dossier entier. Éviter les dossiers custom type
+`C:\FL Studio\VST` pour les VST3 : ils sont pensés pour les VST2 (.dll) ; les
+emplacements fiables sont `%LOCALAPPDATA%\Programs\Common\VST3` (par
+utilisateur) et `C:\Program Files\Common Files\VST3` (machine, admin requis).
+
+Dans FL Studio après un premier déploiement : Options → **Manage plugins** →
+**Find installed plugins** (relancer le scan), puis dans la liste des résultats
+cocher l'**étoile** de Winsight pour qu'il apparaisse dans le menu des effets
+du mixer (catégorie Effects, pas Generators).
 
 ⚠️ Si `ui/dist/ui.zip` vient d'être créé pour la première fois, **relancer la
 configuration CMake** (le zip est détecté à la configuration, pas au build).
