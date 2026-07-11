@@ -63,8 +63,20 @@ ne donne pas le chemin complet au JS — passera par un overlay JUCE natif).
   accepte FL browser et Explorateur, clic = sélecteur de fichier. Nécessaire
   parce que WebView2 capture les drops sans exposer les chemins au JS.
 
-Reste pour M3-live : FIFO audio → chromagramme glissant → tonalité live avec
-confiance progressive.
+## M3-live — Tonalité en temps réel ✅ (2026-07-11)
+
+- `LiveTap` : ring buffer mono lock-free (AbstractFifo) alimenté par
+  processBlock — zéro allocation/verrou côté audio, best-effort côté lecture.
+- `LiveChromagram` : fenêtre glissante avec décroissance exponentielle (~12 s
+  de constante de temps) ; les fenêtres quasi silencieuses (< −60 dB RMS) sont
+  ignorées → la dernière estimation persiste à l'arrêt du transport.
+- `AnalysisEngine` consomme le tap toutes les ~100 ms et publie la tonalité
+  live ~2×/s ; l'éditeur la pousse dans l'événement `transport` ; carte
+  « Tonalité du flux (live) » avec Camelot, confiance et matière accumulée.
+
+Vérifié : build sans warnings, Standalone OK (le chemin live tourne sur
+l'entrée audio), pluginval strictness 10 SUCCESS. Validation musicale en
+conditions réelles (FL, morceau en lecture) : à faire par l'utilisateur.
 
 ## M4 — Polish
 

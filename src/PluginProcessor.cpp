@@ -8,8 +8,9 @@ WinsightAudioProcessor::WinsightAudioProcessor()
 {
 }
 
-void WinsightAudioProcessor::prepareToPlay (double, int)
+void WinsightAudioProcessor::prepareToPlay (double sampleRate, int)
 {
+    liveTap.prepare (sampleRate);
 }
 
 void WinsightAudioProcessor::releaseResources()
@@ -61,6 +62,8 @@ void WinsightAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     }
 
     transport.hasHostInfo.store (gotHostInfo, std::memory_order_relaxed);
+
+    liveTap.push (buffer);
 }
 
 juce::AudioProcessorEditor* WinsightAudioProcessor::createEditor()

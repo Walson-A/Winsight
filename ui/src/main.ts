@@ -40,6 +40,9 @@ const divisionsBody = el<HTMLTableSectionElement>("divisions-table").querySelect
 const pluginInfoEl = el<HTMLSpanElement>("plugin-info");
 const importBtn = el<HTMLButtonElement>("import-btn");
 const sampleStatus = el<HTMLSpanElement>("sample-status");
+const liveKeyCard = el<HTMLElement>("live-key-card");
+const liveKeyEl = el<HTMLSpanElement>("live-key");
+const liveKeyNote = el<HTMLSpanElement>("live-key-note");
 const sampleResult = el<HTMLDivElement>("sample-result");
 const sampleBpmEl = el<HTMLSpanElement>("sample-bpm");
 const sampleBpmNote = el<HTMLSpanElement>("sample-bpm-note");
@@ -293,6 +296,20 @@ function onTransportState(t: TransportState): void {
 
   if (t.analysisBusy) sampleStatus.textContent = "analyse en cours…";
 
+  if (t.liveKeyValid) {
+    liveKeyEl.textContent = t.liveKeyName;
+    const confidence = keyConfidence(t.liveKeyStrength, t.liveKeyMargin);
+    liveKeyNote.textContent =
+      `${t.liveKeyCamelot} · ${confidence.label} · ${Math.round(t.liveKeySeconds)} s de matière`;
+    liveKeyNote.title = confidence.advice;
+  } else {
+    liveKeyEl.textContent = "—";
+    liveKeyNote.textContent = t.audioActive
+      ? "en écoute… (lance la lecture d'un élément harmonique)"
+      : "flux audio inactif";
+    liveKeyNote.title = "";
+  }
+
   const after = JSON.stringify(currentResolution()) + `${t.timeSigNumerator}/${t.timeSigDenominator}`;
   if (before !== after) renderAll();
 }
@@ -355,4 +372,5 @@ if (isRunningInPlugin()) {
   audioPill.hidden = true;
   importBtn.disabled = true;
   sampleStatus.textContent = "import disponible uniquement dans le plugin";
+  liveKeyCard.hidden = true;
 }

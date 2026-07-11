@@ -1,8 +1,10 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
+#include <juce_dsp/juce_dsp.h>
 
 #include <array>
+#include <memory>
 #include <vector>
 
 // Détection de tonalité : chromagramme (énergie par classe de hauteur) puis
@@ -51,3 +53,35 @@ struct KeyResult
 Chroma computeChromagram (const std::vector<float>& mono, double sampleRate);
 
 KeyResult estimateKey (const Chroma& chroma, ToneProfile profile = defaultToneProfile);
+
+// Chromagramme glissant pour l'analyse live : on pousse du signal mono au fil
+// de l'eau, chaque fenêtre pleine est repliée dans un accumulateur à
+// décroissance exponentielle (~12 s de constante de temps) — la tonalité
+// « suit » le morceau. Les fenêtres silencieuses sont ignorées : à l'arrêt du
+// transport, la dernière estimation persiste. Mono-thread (thread d'analyse).
+class LiveChromagram
+{
+public:
+    void prepare (double newSampleRate);
+    void push (const float* samples, int numSamples);
+    void reset();
+
+    const Chroma& getChroma() const        { return chroma; }
+    double getSecondsAccumulated() const   { return secondsAccumulated; }
+
+private:
+    void processWindow();
+
+    double sampleRate = 0.0;
+    int fftSize = 0;
+    int hop = 0;
+    int writePos = 0;
+    double frameDecay = 1.0;
+    double secondsAccumulated = 0.0;
+
+    std::unique_ptr<juce::dsp::FFT> fft;
+    std::unique_ptr<juce::dsp::WindowingFunction<float>> window;
+    std::vector<float> ring;
+    std::vector<float> frame;
+    Chroma chroma {};
+};

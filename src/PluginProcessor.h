@@ -2,6 +2,7 @@
 
 #include "HostTransport.h"
 #include "analysis/AnalysisEngine.h"
+#include "analysis/LiveTap.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -41,7 +42,9 @@ public:
 
 private:
     HostTransport transport;
-    AnalysisEngine analysisEngine;
+    // Déclaré avant analysisEngine : l'engine garde une référence sur le tap.
+    LiveTap liveTap;
+    AnalysisEngine analysisEngine { liveTap };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WinsightAudioProcessor)
 };

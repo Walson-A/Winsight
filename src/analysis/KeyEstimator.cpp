@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include <cmath>
+#include <cstring>
 
 namespace
 {
@@ -85,6 +86,34 @@ double correlate (const Chroma& chroma, const std::array<double, 12>& profile, i
     return den > 0.0 ? num / den : 0.0;
 }
 
+constexpr double minChromaFrequency = 55.0;    // A1
+constexpr double maxChromaFrequency = 1760.0;  // A6
+
+// Résolution FFT adaptée au sample rate pour garder ~5 Hz par bin (les
+// demi-tons graves sont serrés : ~3 Hz autour de 55 Hz).
+int chromaFftOrder (double sampleRate)
+{
+    return sampleRate >= 88200.0 ? 15 : sampleRate >= 50000.0 ? 14 : 13;
+}
+
+// Replie les magnitudes d'une transformée (moitié positive) sur les 12
+// classes de hauteur.
+void accumulateBinsIntoChroma (const float* magnitudes, int fftSize, double sampleRate, Chroma& chroma)
+{
+    for (int bin = 1; bin <= fftSize / 2; ++bin)
+    {
+        const auto frequency = bin * sampleRate / fftSize;
+        if (frequency < minChromaFrequency)
+            continue;
+        if (frequency > maxChromaFrequency)
+            break;
+
+        const auto midi = 69.0 + 12.0 * std::log2 (frequency / 440.0);
+        const auto pitchClass = ((int) std::llround (midi) % 12 + 12) % 12;
+        chroma[(size_t) pitchClass] += (double) magnitudes[(size_t) bin];
+    }
+}
+
 constexpr const char* pitchNames[12] = { "C", "C#", "D", "D#", "E", "F",
                                          "F#", "G", "G#", "A", "A#", "B" };
 
@@ -113,13 +142,14 @@ Chroma computeChromagram (const std::vector<float>& mono, double sampleRate)
 {
     Chroma chroma {};
 
-    constexpr int order = 13;
-    constexpr int size = 1 << order;
-    constexpr int hop = size / 2;
-    constexpr double minFrequency = 55.0;    // A1
-    constexpr double maxFrequency = 1760.0;  // A6
+    if (sampleRate <= 0.0)
+        return chroma;
 
-    if ((int) mono.size() < size || sampleRate <= 0.0)
+    const auto order = chromaFftOrder (sampleRate);
+    const auto size = 1 << order;
+    const auto hop = size / 2;
+
+    if ((int) mono.size() < size)
         return chroma;
 
     juce::dsp::FFT fft (order);
@@ -128,7 +158,7 @@ Chroma computeChromagram (const std::vector<float>& mono, double sampleRate)
 
     std::vector<float> frame ((size_t) size * 2);
 
-    for (size_t start = 0; start + size <= mono.size(); start += hop)
+    for (size_t start = 0; start + (size_t) size <= mono.size(); start += (size_t) hop)
     {
         std::fill (frame.begin(), frame.end(), 0.0f);
         std::copy (mono.begin() + (long) start, mono.begin() + (long) start + size, frame.begin());
@@ -136,21 +166,89 @@ Chroma computeChromagram (const std::vector<float>& mono, double sampleRate)
         window.multiplyWithWindowingTable (frame.data(), (size_t) size);
         fft.performFrequencyOnlyForwardTransform (frame.data());
 
-        for (int bin = 1; bin <= size / 2; ++bin)
-        {
-            const auto frequency = bin * sampleRate / size;
-            if (frequency < minFrequency)
-                continue;
-            if (frequency > maxFrequency)
-                break;
-
-            const auto midi = 69.0 + 12.0 * std::log2 (frequency / 440.0);
-            const auto pitchClass = ((int) std::llround (midi) % 12 + 12) % 12;
-            chroma[(size_t) pitchClass] += (double) frame[(size_t) bin];
-        }
+        accumulateBinsIntoChroma (frame.data(), size, sampleRate, chroma);
     }
 
     return chroma;
+}
+
+void LiveChromagram::prepare (double newSampleRate)
+{
+    sampleRate = newSampleRate;
+
+    const auto order = chromaFftOrder (sampleRate);
+    fftSize = 1 << order;
+    hop = fftSize / 2;
+    writePos = 0;
+    secondsAccumulated = 0.0;
+    chroma.fill (0.0);
+
+    // Constante de temps ~12 s : le chromagramme « oublie » progressivement
+    // les sections précédentes du morceau.
+    frameDecay = std::exp (-(hop / sampleRate) / 12.0);
+
+    fft = std::make_unique<juce::dsp::FFT> (order);
+    window = std::make_unique<juce::dsp::WindowingFunction<float>> (
+        (size_t) fftSize, juce::dsp::WindowingFunction<float>::hann);
+
+    ring.assign ((size_t) fftSize, 0.0f);
+    frame.assign ((size_t) fftSize * 2, 0.0f);
+}
+
+void LiveChromagram::reset()
+{
+    writePos = 0;
+    secondsAccumulated = 0.0;
+    chroma.fill (0.0);
+}
+
+void LiveChromagram::push (const float* samples, int numSamples)
+{
+    if (fft == nullptr)
+        return;
+
+    int index = 0;
+
+    while (index < numSamples)
+    {
+        const auto toCopy = juce::jmin (numSamples - index, fftSize - writePos);
+        std::copy_n (samples + index, (size_t) toCopy, ring.begin() + writePos);
+        writePos += toCopy;
+        index += toCopy;
+
+        if (writePos == fftSize)
+        {
+            processWindow();
+            std::memmove (ring.data(), ring.data() + hop,
+                          sizeof (float) * (size_t) (fftSize - hop));
+            writePos = fftSize - hop;
+        }
+    }
+}
+
+void LiveChromagram::processWindow()
+{
+    auto sumSquares = 0.0;
+    for (const auto sample : ring)
+        sumSquares += (double) sample * sample;
+
+    // Fenêtre quasi silencieuse (< ~-60 dB RMS) : on n'apprend rien et on ne
+    // décroît pas — la dernière tonalité estimée persiste à l'arrêt.
+    if (std::sqrt (sumSquares / (double) fftSize) < 1.0e-3)
+        return;
+
+    std::fill (frame.begin(), frame.end(), 0.0f);
+    std::copy (ring.begin(), ring.end(), frame.begin());
+
+    window->multiplyWithWindowingTable (frame.data(), (size_t) fftSize);
+    fft->performFrequencyOnlyForwardTransform (frame.data());
+
+    for (auto& value : chroma)
+        value *= frameDecay;
+
+    accumulateBinsIntoChroma (frame.data(), fftSize, sampleRate, chroma);
+
+    secondsAccumulated = juce::jmin (999.0, secondsAccumulated + hop / sampleRate);
 }
 
 KeyResult estimateKey (const Chroma& chroma, ToneProfile profile)

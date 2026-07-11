@@ -17,6 +17,12 @@ export interface TransportState {
   hasHostInfo: boolean;
   audioActive: boolean;
   analysisBusy: boolean;
+  liveKeyValid: boolean;
+  liveKeyName: string;
+  liveKeyCamelot: string;
+  liveKeyStrength: number;
+  liveKeyMargin: number;
+  liveKeySeconds: number;
 }
 
 // Miroir de SampleAnalysis (src/analysis/SampleAnalysis.h) via analysisToVar.

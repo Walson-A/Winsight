@@ -202,6 +202,15 @@ void WinsightAudioProcessorEditor::timerCallback()
     state->setProperty ("audioActive", transport.isAudioActive());
     state->setProperty ("analysisBusy", processorRef.getAnalysisEngine().isBusy());
 
+    const auto live = processorRef.getAnalysisEngine().getLiveKey();
+    const auto hasLiveKey = live != nullptr && live->key.valid;
+    state->setProperty ("liveKeyValid", hasLiveKey);
+    state->setProperty ("liveKeyName", hasLiveKey ? live->key.name : juce::String());
+    state->setProperty ("liveKeyCamelot", hasLiveKey ? live->key.camelot : juce::String());
+    state->setProperty ("liveKeyStrength", hasLiveKey ? live->key.strength : 0.0);
+    state->setProperty ("liveKeyMargin", hasLiveKey ? live->key.margin : 0.0);
+    state->setProperty ("liveKeySeconds", live != nullptr ? live->seconds : 0.0);
+
     webView.emitEventIfBrowserIsVisible ("transport", juce::var (state));
 
     // Nouveau snapshot d'analyse ? (identité du pointeur = version ; à la
