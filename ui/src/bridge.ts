@@ -25,7 +25,6 @@ export interface TransportState {
   liveKeySeconds: number;
   liveKeyRoot: number;
   liveChroma: number[] | null;
-  dropSupported: boolean;
 }
 
 // Miroir de SampleAnalysis (src/analysis/SampleAnalysis.h) via analysisToVar.
@@ -101,9 +100,8 @@ export function importSample(): Promise<boolean> {
   return getNativeFunction("importSample")() as Promise<boolean>;
 }
 
-// Émis par le C++ pendant un drag de fichier au-dessus de la fenêtre.
-export function onDragOver(callback: (active: boolean) => void): void {
-  window.__JUCE__.backend.addEventListener("dragOver", (payload) => {
-    callback(Boolean((payload as { active: boolean }).active));
-  });
+// Envoie le contenu d'un fichier déposé sur la page (la WebView2 n'expose pas
+// les chemins des fichiers droppés) ; le résultat arrive via onAnalysis.
+export function analyzeSampleData(fileName: string, base64: string): Promise<boolean> {
+  return getNativeFunction("analyzeSampleData")(fileName, base64) as Promise<boolean>;
 }

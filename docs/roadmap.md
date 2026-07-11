@@ -59,9 +59,10 @@ ne donne pas le chemin complet au JS — passera par un overlay JUCE natif).
   le départage des profils se fera sur des samples réels (comparaison
   is_KeyFinder/Mixxx à faire).
 - UI : tonalité + Camelot + confiance (force × marge) dans la carte sample.
-- **Drag & drop** : bande de dépôt native sous la WebView (`src/DropZone.h`),
-  accepte FL browser et Explorateur, clic = sélecteur de fichier. Nécessaire
-  parce que WebView2 capture les drops sans exposer les chemins au JS.
+- **Drag & drop** : sur toute la fenêtre, géré en HTML5 par la page avec
+  overlay « Relâche pour analyser » ; les octets transitent par le bridge et
+  sont reconstruits en fichier temporaire (voir décision D11 — deux approches
+  natives abandonnées avant celle-ci).
 
 ## M3-live — Tonalité en temps réel ✅ (2026-07-11)
 

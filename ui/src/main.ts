@@ -1,11 +1,11 @@
 import "./style.css";
 import {
+  analyzeSampleData,
   getPluginInfo,
   importSample,
   isRunningInPlugin,
   notifyUiReady,
   onAnalysis,
-  onDragOver,
   onTransport,
   type SampleAnalysisState,
   type TransportState,
@@ -142,6 +142,75 @@ function setDropOverlay(active: boolean): void {
   // Filet de sécurité : si le signal « drag terminé » se perd (drop hors
   // fenêtre…), l'overlay se retire tout seul.
   if (active) overlayTimeout = setTimeout(() => (dropOverlay.hidden = true), 900);
+}
+
+// ── glisser-déposer HTML5 ────────────────────────────────────────────────
+// La WebView2 livre les fichiers droppés à la page (File API) mais jamais
+// leur chemin : on lit les octets et on les envoie au C++ via le bridge.
+
+const AUDIO_EXTENSIONS = [".wav", ".aif", ".aiff", ".flac", ".ogg", ".mp3", ".wma"];
+const MAX_DROP_BYTES = 80 * 1024 * 1024;
+
+const isAudioFileName = (name: string): boolean =>
+  AUDIO_EXTENSIONS.some((extension) => name.toLowerCase().endsWith(extension));
+
+const dragHasFiles = (event: DragEvent): boolean =>
+  event.dataTransfer !== null && Array.from(event.dataTransfer.types).includes("Files");
+
+async function fileToBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const parts: string[] = [];
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize)
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + chunkSize)));
+  return btoa(parts.join(""));
+}
+
+async function handleDroppedFile(file: File): Promise<void> {
+  sampleError.hidden = true;
+
+  if (file.size > MAX_DROP_BYTES) {
+    sampleError.hidden = false;
+    sampleError.textContent = `${file.name} : trop lourd pour le glisser-déposer (limite 80 Mo) — utilise le bouton Importer.`;
+    return;
+  }
+
+  sampleStatus.textContent = "analyse en cours…";
+
+  try {
+    await analyzeSampleData(file.name, await fileToBase64(file));
+  } catch {
+    sampleError.hidden = false;
+    sampleError.textContent = `${file.name} : le transfert vers le plugin a échoué — utilise le bouton Importer.`;
+    sampleStatus.textContent = "échec du transfert";
+  }
+}
+
+function installDropHandlers(): void {
+  window.addEventListener("dragover", (event) => {
+    if (!dragHasFiles(event)) return;
+    event.preventDefault();
+    setDropOverlay(true);
+  });
+
+  window.addEventListener("dragleave", (event) => {
+    if (event.relatedTarget === null) setDropOverlay(false);
+  });
+
+  window.addEventListener("drop", (event) => {
+    event.preventDefault();
+    setDropOverlay(false);
+
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    const audioFile = files.find((file) => isAudioFileName(file.name));
+
+    if (audioFile) {
+      void handleDroppedFile(audioFile);
+    } else if (files.length > 0) {
+      sampleError.hidden = false;
+      sampleError.textContent = "format non pris en charge (wav, aiff, flac, ogg, mp3, wma).";
+    }
+  });
 }
 
 function renderRecommendation(): void {
@@ -364,10 +433,6 @@ function onTransportState(t: TransportState): void {
     t.liveKeyValid ? t.liveKeyRoot : -1
   );
 
-  dropHint.textContent = t.dropSupported
-    ? "ou glisse un fichier n'importe où sur la fenêtre"
-    : "(glisser-déposer indisponible — utilise le bouton)";
-
   const after = JSON.stringify(currentResolution()) + `${t.timeSigNumerator}/${t.timeSigDenominator}`;
   if (before !== after) renderAll();
 }
@@ -420,7 +485,7 @@ renderAll();
 if (isRunningInPlugin()) {
   onTransport(onTransportState);
   onAnalysis(onAnalysisState);
-  onDragOver(setDropOverlay);
+  installDropHandlers();
   getPluginInfo()
     .then((info) => { pluginInfoEl.textContent = `${info.name} v${info.version}`; })
     .catch(() => { pluginInfoEl.textContent = ""; });

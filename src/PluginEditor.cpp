@@ -2,34 +2,12 @@
 
 #include <map>
 
-#if JUCE_WINDOWS
- #define WIN32_LEAN_AND_MEAN
- #define NOMINMAX
- #include <windows.h>
- #include <ole2.h>
-#endif
-
 #if WINSIGHT_HAS_EMBEDDED_UI
  #include "BinaryData.h"
 #endif
 
 namespace
 {
-
-bool isSupportedAudioFile (const juce::File& file)
-{
-    return file.hasFileExtension ("wav;aif;aiff;flac;ogg;mp3;wma");
-}
-
-#if JUCE_WINDOWS
-BOOL CALLBACK revokeChildDropTarget (HWND hwnd, LPARAM lParam)
-{
-    if (RevokeDragDrop (hwnd) == S_OK)
-        *reinterpret_cast<bool*> (lParam) = true;
-
-    return TRUE;
-}
-#endif
 
 const char* mimeForExtension (const juce::String& extension)
 {
@@ -198,71 +176,6 @@ void WinsightAudioProcessorEditor::resized()
     webView.setBounds (getLocalBounds());
 }
 
-bool WinsightAudioProcessorEditor::isInterestedInFileDrag (const juce::StringArray& files)
-{
-    for (const auto& path : files)
-        if (isSupportedAudioFile (juce::File (path)))
-            return true;
-
-    return false;
-}
-
-void WinsightAudioProcessorEditor::fileDragEnter (const juce::StringArray&, int, int)
-{
-    sendDragOverlay (true);
-}
-
-void WinsightAudioProcessorEditor::fileDragMove (const juce::StringArray&, int, int)
-{
-    sendDragOverlay (true);
-}
-
-void WinsightAudioProcessorEditor::fileDragExit (const juce::StringArray&)
-{
-    sendDragOverlay (false);
-}
-
-void WinsightAudioProcessorEditor::filesDropped (const juce::StringArray& files, int, int)
-{
-    sendDragOverlay (false);
-
-    for (const auto& path : files)
-    {
-        const juce::File file (path);
-
-        if (isSupportedAudioFile (file))
-        {
-            processorRef.getAnalysisEngine().analyzeFile (file);
-            return;
-        }
-    }
-}
-
-void WinsightAudioProcessorEditor::sendDragOverlay (bool active)
-{
-    if (! uiReady.load (std::memory_order_relaxed))
-        return;
-
-    auto* payload = new juce::DynamicObject();
-    payload->setProperty ("active", active);
-    webView.emitEventIfBrowserIsVisible ("dragOver", juce::var (payload));
-}
-
-void WinsightAudioProcessorEditor::revokeWebViewDropTargets()
-{
-#if JUCE_WINDOWS
-    if (auto* peer = getPeer())
-    {
-        bool revoked = false;
-        EnumChildWindows ((HWND) peer->getNativeHandle(), revokeChildDropTarget,
-                          reinterpret_cast<LPARAM> (&revoked));
-
-        if (revoked)
-            dropTargetsRevoked = true;
-    }
-#endif
-}
-
 void WinsightAudioProcessorEditor::openSampleChooser()
 {
     fileChooser = std::make_unique<juce::FileChooser> (
@@ -282,11 +195,6 @@ void WinsightAudioProcessorEditor::openSampleChooser()
 
 void WinsightAudioProcessorEditor::timerCallback()
 {
-    // La WebView2 crée (et peut recréer) ses fenêtres enfants de façon
-    // asynchrone : on re-désenregistre leurs cibles de drop ~1×/s.
-    if (++timerTicks % 15 == 1)
-        revokeWebViewDropTargets();
-
     if (! uiReady.load (std::memory_order_relaxed))
         return;
 
@@ -311,7 +219,6 @@ void WinsightAudioProcessorEditor::timerCallback()
     state->setProperty ("liveKeySeconds", live != nullptr ? live->seconds : 0.0);
     state->setProperty ("liveKeyRoot", hasLiveKey ? live->key.rootPitchClass : -1);
     state->setProperty ("liveChroma", live != nullptr ? chromaToVar (live->chroma) : juce::var());
-    state->setProperty ("dropSupported", dropTargetsRevoked);
 
     webView.emitEventIfBrowserIsVisible ("transport", juce::var (state));
 
@@ -360,6 +267,22 @@ juce::WebBrowserComponent::Options WinsightAudioProcessorEditor::makeWebViewOpti
                                      juce::WebBrowserComponent::NativeFunctionCompletion complete)
                              {
                                  openSampleChooser();
+                                 complete (true);
+                             })
+        // Drop HTML5 : la page n'a pas accès aux chemins des fichiers
+        // déposés (sandbox WebView2), elle envoie donc leur contenu.
+        .withNativeFunction ("analyzeSampleData",
+                             [this] (const juce::Array<juce::var>& args,
+                                     juce::WebBrowserComponent::NativeFunctionCompletion complete)
+                             {
+                                 if (args.size() < 2)
+                                 {
+                                     complete (false);
+                                     return;
+                                 }
+
+                                 processorRef.getAnalysisEngine().analyzeEncodedData (
+                                     args[0].toString(), args[1].toString());
                                  complete (true);
                              });
 }

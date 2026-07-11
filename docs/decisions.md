@@ -67,3 +67,22 @@ Bug documenté (forum JUCE) : appeler `evaluateJavascript`/`emitEvent` avant le
 premier chargement de page fige le DAW — reproduit dans FL Studio. Le flux
 d'init est donc : la page charge → le JS appelle la fonction native `uiReady`
 → seulement alors le C++ commence à émettre.
+
+## D11 — Drag & drop : HTML5 dans la page + octets via le bridge
+La WebView2 livre les fichiers droppés à la page (File API) mais **jamais leur
+chemin** (sandbox). Deux approches ont été essayées et abandonnées :
+1. *Bande de dépôt native JUCE sous la WebView* — fonctionne mais UX médiocre
+   (zone dédiée au lieu de toute la fenêtre).
+2. *`RevokeDragDrop` sur les fenêtres enfants de la WebView pour laisser les
+   drags remonter à l'éditeur JUCE* — **impossible** : ces fenêtres
+   appartiennent au processus `msedgewebview2.exe`, et OLE interdit de
+   désenregistrer la cible de drop d'un autre processus. Ne marchait pas dans FL.
+
+Solution retenue : la page gère le drop en HTML5 (overlay de feedback inclus),
+lit les octets (`File.arrayBuffer`), les envoie en base64 à la fonction native
+`analyzeSampleData` ; le thread d'analyse les décode, reconstruit un fichier
+temporaire (même nom, et les lecteurs qui exigent un vrai fichier — MP3 via
+Windows Media — fonctionnent) et déroule l'analyse habituelle. Limite : 80 Mo
+par drop (au-delà, message renvoyant vers le bouton Importer, qui n'a pas
+cette limite). *Remise en cause : si JUCE expose un jour
+`AllowExternalDrop(false)` avec remontée des drops au host.*

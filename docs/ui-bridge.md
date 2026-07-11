@@ -7,9 +7,9 @@ L'UI est une page web (Vite + TypeScript) affichée dans une
 
 | Canal | Sens | Usage chez nous |
 |---|---|---|
-| **Fonctions natives** | JS → C++ (retour par Promise) | `getPluginInfo()`, `uiReady()`, plus tard `importSample()` |
-| **Événements** | C++ → JS (broadcast JSON) | `transport` (~15 Hz) : BPM, signature, lecture, flux audio |
-| **ResourceProvider** | C++ sert les fichiers de la page | l'UI elle-même (`ui.zip` embarqué) + plus tard des blobs de données |
+| **Fonctions natives** | JS → C++ (retour par Promise) | `getPluginInfo()`, `uiReady()`, `importSample()`, `analyzeSampleData(nom, base64)` (fichiers droppés : la WebView n'expose pas leur chemin, la page envoie les octets — décision D11) |
+| **Événements** | C++ → JS (broadcast JSON) | `transport` (~15 Hz) : BPM, signature, lecture, flux audio, tonalité live + chroma ; `analysis` : résultat d'analyse de sample |
+| **ResourceProvider** | C++ sert les fichiers de la page | l'UI elle-même (`ui.zip` embarqué) |
 
 Le tout vient du package npm officiel `juce-framework-frontend` — qui n'est
 **pas sur le registre npm** : il s'installe par chemin de fichier depuis le
