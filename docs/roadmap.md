@@ -48,11 +48,23 @@ les candidats, corrigeable en un clic dans l'UI) ; pluginval strictness 10.
 Import par drag & drop : reporté à M4 (le drop de fichiers OS dans une WebView2
 ne donne pas le chemin complet au JS — passera par un overlay JUCE natif).
 
-## M3 — Tonalité (le morceau pédagogique)
+## M3 — Tonalité (offline) ✅ (2026-07-11) + drag & drop
 
-`Chromagram` + `KeyEstimator` maison (profils Krumhansl / Temperley / Sha'ath /
-EDMA comparés sur le corpus). D'abord offline sur sample, puis live sur le FIFO
-avec confiance progressive. Bascule libKeyFinder si < ~70 % de réussite corpus.
+- `KeyEstimator` maison : chromagramme (FFT 8192, 55 Hz–1,76 kHz, fenêtre de
+  Hann) + corrélation de Pearson avec 5 profils de tonalité aux constantes
+  reprises des sources de référence (libKeyFinder « affiné », Krumhansl,
+  Temperley, Sha'ath, EDMA). Sortie : key, notation Camelot, force + marge.
+- Corpus tonalité : 8 boucles harmoniques synthétiques (I-IV-V-I / i-iv-v-i)
+  → **8/8 pour les 5 profils**, marges 0,25-0,33. Corpus volontairement facile :
+  le départage des profils se fera sur des samples réels (comparaison
+  is_KeyFinder/Mixxx à faire).
+- UI : tonalité + Camelot + confiance (force × marge) dans la carte sample.
+- **Drag & drop** : bande de dépôt native sous la WebView (`src/DropZone.h`),
+  accepte FL browser et Explorateur, clic = sélecteur de fichier. Nécessaire
+  parce que WebView2 capture les drops sans exposer les chemins au JS.
+
+Reste pour M3-live : FIFO audio → chromagramme glissant → tonalité live avec
+confiance progressive.
 
 ## M4 — Polish
 

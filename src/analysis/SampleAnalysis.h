@@ -2,6 +2,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include <array>
 #include <vector>
 
 // Résultat immuable de l'analyse offline d'un sample. Publié par
@@ -30,4 +31,18 @@ struct SampleAnalysis
     float crestDb = 0.0f;
     // Brillance : centre de gravité du spectre moyen.
     double spectralCentroidHz = 0.0;
+
+    // Énergie par classe de hauteur (0 = C … 11 = B), base de la détection de
+    // tonalité — conservée pour comparer les profils (CLI) et pour l'UI.
+    std::array<double, 12> chroma {};
+
+    // Tonalité (voir KeyEstimator.h). keyValid = false si le contenu n'a pas
+    // de matière harmonique exploitable.
+    bool keyValid = false;
+    int keyRootPitchClass = 0;
+    bool keyIsMinor = false;
+    juce::String keyName;
+    juce::String keyCamelot;
+    double keyStrength = 0.0;
+    double keyMargin = 0.0;
 };

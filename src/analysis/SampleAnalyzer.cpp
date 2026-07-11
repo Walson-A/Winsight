@@ -1,4 +1,5 @@
 #include "SampleAnalyzer.h"
+#include "KeyEstimator.h"
 
 #include <MiniBpm.h>
 
@@ -126,6 +127,16 @@ SampleAnalysis analyzeAudioFile (const juce::File& file)
     estimator.setBPMRange (55.0, 190.0);
     analysis.bpm = estimator.estimateTempoOfSamples (mono.data(), (int) mono.size());
     analysis.bpmCandidates = estimator.getTempoCandidates();
+
+    analysis.chroma = computeChromagram (mono, analysis.sampleRate);
+    const auto key = estimateKey (analysis.chroma);
+    analysis.keyValid = key.valid;
+    analysis.keyRootPitchClass = key.rootPitchClass;
+    analysis.keyIsMinor = key.isMinor;
+    analysis.keyName = key.name;
+    analysis.keyCamelot = key.camelot;
+    analysis.keyStrength = key.strength;
+    analysis.keyMargin = key.margin;
 
     analysis.valid = true;
     return analysis;

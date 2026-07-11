@@ -46,6 +46,26 @@ export function brightness(centroidHz: number): Trait {
   };
 }
 
+// Confiance dans la tonalité détectée : force = corrélation du meilleur
+// candidat, marge = écart avec le deuxième. Seuils calés sur le corpus.
+export function keyConfidence(strength: number, margin: number): Trait {
+  if (strength >= 0.55 && margin >= 0.08)
+    return {
+      label: "confiance haute",
+      advice: "Le contenu harmonique est net — tu peux caler tes mélodies dessus.",
+    };
+  if (strength >= 0.35 && margin >= 0.03)
+    return {
+      label: "confiance moyenne",
+      advice: "Plausible, mais vérifie à l'oreille (joue la fondamentale par-dessus).",
+    };
+  return {
+    label: "confiance faible",
+    advice:
+      "Peu de matière harmonique exploitable (percussions ? bruit ?) — à prendre avec des pincettes.",
+  };
+}
+
 // Niveau : peak proche de 0 dBFS = risque d'écrêtage ; trop bas = gain staging à revoir.
 export function level(peakDb: number): Trait {
   if (peakDb > -0.3)

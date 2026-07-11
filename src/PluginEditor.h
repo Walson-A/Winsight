@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DropZone.h"
 #include "PluginProcessor.h"
 #include <juce_gui_extra/juce_gui_extra.h>
 
@@ -12,6 +13,7 @@ public:
 
 private:
     void timerCallback() override;
+    void openSampleChooser();
 
     juce::WebBrowserComponent::Options makeWebViewOptions();
     static std::optional<juce::WebBrowserComponent::Resource> lookUpResource (const juce::String& url);
@@ -27,6 +29,7 @@ private:
     std::shared_ptr<const SampleAnalysis> lastEmittedAnalysis;
 
     juce::WebBrowserComponent webView;
+    DropZone dropZone;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WinsightAudioProcessorEditor)
 };

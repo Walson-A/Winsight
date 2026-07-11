@@ -32,10 +32,14 @@ target_sources(Winsight PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
     src/analysis/SampleAnalyzer.cpp
+    src/analysis/KeyEstimator.cpp
     libs/minibpm/MiniBpm.cpp
 )
 
 target_include_directories(Winsight PRIVATE src libs/minibpm)
+
+# Les sources contiennent des littéraux UTF-8 (textes français).
+target_compile_options(Winsight PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
 
 # Code tiers : pas de warnings /W4 dessus.
 set_source_files_properties(libs/minibpm/MiniBpm.cpp PROPERTIES COMPILE_OPTIONS "/w")
@@ -79,10 +83,13 @@ juce_add_console_app(WinsightAnalyzeCli PRODUCT_NAME "winsight-analyze")
 target_sources(WinsightAnalyzeCli PRIVATE
     tools/analyze_cli/main.cpp
     src/analysis/SampleAnalyzer.cpp
+    src/analysis/KeyEstimator.cpp
     libs/minibpm/MiniBpm.cpp
 )
 
 target_include_directories(WinsightAnalyzeCli PRIVATE src libs/minibpm)
+
+target_compile_options(WinsightAnalyzeCli PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
 
 target_compile_definitions(WinsightAnalyzeCli PRIVATE
     JUCE_WEB_BROWSER=0

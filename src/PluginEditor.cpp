@@ -124,6 +124,12 @@ juce::var analysisToVar (const SampleAnalysis& analysis)
     obj->setProperty ("rmsDb", analysis.rmsDb);
     obj->setProperty ("crestDb", analysis.crestDb);
     obj->setProperty ("spectralCentroidHz", analysis.spectralCentroidHz);
+
+    obj->setProperty ("keyValid", analysis.keyValid);
+    obj->setProperty ("keyName", analysis.keyName);
+    obj->setProperty ("keyCamelot", analysis.keyCamelot);
+    obj->setProperty ("keyStrength", analysis.keyStrength);
+    obj->setProperty ("keyMargin", analysis.keyMargin);
     return juce::var (obj);
 }
 
@@ -135,6 +141,13 @@ WinsightAudioProcessorEditor::WinsightAudioProcessorEditor (WinsightAudioProcess
       webView (makeWebViewOptions())
 {
     addAndMakeVisible (webView);
+    addAndMakeVisible (dropZone);
+
+    dropZone.onFileDropped = [this] (const juce::File& file)
+    {
+        processorRef.getAnalysisEngine().analyzeFile (file);
+    };
+    dropZone.onClick = [this] { openSampleChooser(); };
 
 #ifdef WINSIGHT_DEV_SERVER_URL
     webView.goToURL (WINSIGHT_DEV_SERVER_URL);
@@ -151,7 +164,26 @@ WinsightAudioProcessorEditor::WinsightAudioProcessorEditor (WinsightAudioProcess
 
 void WinsightAudioProcessorEditor::resized()
 {
-    webView.setBounds (getLocalBounds());
+    auto bounds = getLocalBounds();
+    dropZone.setBounds (bounds.removeFromBottom (52));
+    webView.setBounds (bounds);
+}
+
+void WinsightAudioProcessorEditor::openSampleChooser()
+{
+    fileChooser = std::make_unique<juce::FileChooser> (
+        juce::String::fromUTF8 ("Choisir un sample à analyser"),
+        juce::File {},
+        "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.wma");
+
+    fileChooser->launchAsync (
+        juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [this] (const juce::FileChooser& chooser)
+        {
+            const auto file = chooser.getResult();
+            if (file.existsAsFile())
+                processorRef.getAnalysisEngine().analyzeFile (file);
+        });
 }
 
 void WinsightAudioProcessorEditor::timerCallback()
@@ -216,21 +248,7 @@ juce::WebBrowserComponent::Options WinsightAudioProcessorEditor::makeWebViewOpti
                              [this] (const juce::Array<juce::var>&,
                                      juce::WebBrowserComponent::NativeFunctionCompletion complete)
                              {
-                                 fileChooser = std::make_unique<juce::FileChooser> (
-                                     "Choisir un sample à analyser",
-                                     juce::File{},
-                                     "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3;*.wma");
-
-                                 fileChooser->launchAsync (
-                                     juce::FileBrowserComponent::openMode
-                                         | juce::FileBrowserComponent::canSelectFiles,
-                                     [this] (const juce::FileChooser& chooser)
-                                     {
-                                         const auto file = chooser.getResult();
-                                         if (file.existsAsFile())
-                                             processorRef.getAnalysisEngine().analyzeFile (file);
-                                     });
-
+                                 openSampleChooser();
                                  complete (true);
                              });
 }

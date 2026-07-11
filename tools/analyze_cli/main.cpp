@@ -2,6 +2,7 @@
 // résultat en clé=valeur (une ligne vide entre fichiers). Sert de harnais de
 // non-régression MIR — voir tests/run_mir_tests.py.
 
+#include "analysis/KeyEstimator.h"
 #include "analysis/SampleAnalyzer.h"
 
 #include <iostream>
@@ -45,7 +46,20 @@ int main (int argc, char* argv[])
                   << "peak_db=" << juce::String (analysis.peakDb, 1) << "\n"
                   << "rms_db=" << juce::String (analysis.rmsDb, 1) << "\n"
                   << "crest_db=" << juce::String (analysis.crestDb, 1) << "\n"
-                  << "centroid_hz=" << juce::String (analysis.spectralCentroidHz, 0) << "\n\n";
+                  << "centroid_hz=" << juce::String (analysis.spectralCentroidHz, 0) << "\n"
+                  << "key=" << analysis.keyName << "\n"
+                  << "key_camelot=" << analysis.keyCamelot << "\n"
+                  << "key_strength=" << juce::String (analysis.keyStrength, 3) << "\n"
+                  << "key_margin=" << juce::String (analysis.keyMargin, 3) << "\n";
+
+        // La tonalité par profil, pour comparer leur précision sur le corpus.
+        for (const auto profile : allToneProfiles)
+        {
+            const auto result = estimateKey (analysis.chroma, profile);
+            std::cout << "key_" << toneProfileName (profile) << "="
+                      << (result.valid ? result.name : juce::String ("?")) << "\n";
+        }
+        std::cout << "\n";
     }
 
     return anyError ? 1 : 0;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resolveBpm } from "./bpmSource";
-import { brightness, level, percussiveness } from "./soundTraits";
+import { brightness, keyConfidence, level, percussiveness } from "./soundTraits";
 
 describe("resolveBpm — repli automatique", () => {
   it("host > sample > manuel quand pas de préférence", () => {
@@ -44,5 +44,12 @@ describe("soundTraits — seuils", () => {
     expect(level(-0.1).label).toBe("au taquet");
     expect(level(-6).label).toBe("sain");
     expect(level(-20).label).toBe("faible");
+  });
+
+  it("confiance de tonalité par force + marge", () => {
+    expect(keyConfidence(0.8, 0.2).label).toBe("confiance haute");
+    expect(keyConfidence(0.45, 0.05).label).toBe("confiance moyenne");
+    expect(keyConfidence(0.2, 0.01).label).toBe("confiance faible");
+    expect(keyConfidence(0.8, 0.01).label).toBe("confiance faible");
   });
 });

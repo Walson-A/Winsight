@@ -18,6 +18,22 @@ SAMPLE_RATE = 44100
 BARS = 8
 BPMS = [70, 85, 100, 120, 140, 160, 174]
 
+# Boucles harmoniques pour la détection de tonalité : (nom, classe de hauteur
+# de la tonique avec 0 = C, mode mineur ?). Rendues à 22 050 Hz (suffisant pour
+# le contenu harmonique, deux fois plus rapide à générer) — ça diversifie
+# aussi les sample rates du corpus.
+KEY_SAMPLE_RATE = 22050
+KEYS = [
+    ("Cmaj", 0, False),
+    ("Gmaj", 7, False),
+    ("Fmaj", 5, False),
+    ("Bbmaj", 10, False),
+    ("Amin", 9, True),
+    ("Emin", 4, True),
+    ("Dmin", 2, True),
+    ("Fsmin", 6, True),
+]
+
 
 def kick(t: float) -> float:
     """Sinus qui glisse de 120 à 50 Hz avec décroissance rapide."""
@@ -64,11 +80,48 @@ def render_loop(bpm: float) -> list[float]:
     return [max(-1.0, min(1.0, value * 0.8)) for value in out]
 
 
-def write_wav(path: Path, samples: list[float]) -> None:
+def midi_to_freq(midi: float) -> float:
+    return 440.0 * 2.0 ** ((midi - 69.0) / 12.0)
+
+
+def render_key_loop(root_pc: int, minor: bool) -> list[float]:
+    """Progression I-IV-V-I (majeur) ou i-iv-v-i (mineur naturel), triades +
+    basse à l'octave, 3 partiels par note, 2 s par accord, jouée deux fois."""
+    chord_s = 2.0
+    root_midi = 60 + root_pc if root_pc < 6 else 60 + root_pc - 12
+    third = 3 if minor else 4
+
+    degrees = [0, 5, 7, 0]  # I/i, IV/iv, V/v, I/i
+    chords = []
+    for degree in degrees:
+        base = root_midi + degree
+        chords.append([base - 12, base, base + third, base + 7])
+    chords = chords * 2
+
+    n_chord = int(chord_s * KEY_SAMPLE_RATE)
+    out = [0.0] * (n_chord * len(chords))
+    partials = [(1, 0.5), (2, 0.2), (3, 0.1)]
+
+    for chord_index, notes in enumerate(chords):
+        offset = chord_index * n_chord
+        for midi in notes:
+            freq = midi_to_freq(midi)
+            for mult, amp in partials:
+                omega = 2.0 * math.pi * freq * mult / KEY_SAMPLE_RATE
+                for i in range(n_chord):
+                    envelope = min(i / 220.0, 1.0) * math.exp(-i / (KEY_SAMPLE_RATE * 1.5))
+                    out[offset + i] += amp * envelope * math.sin(omega * i)
+
+    peak = max(abs(v) for v in out)
+    scale = 0.7 / peak if peak > 0 else 1.0
+    return [v * scale for v in out]
+
+
+def write_wav(path: Path, samples: list[float], sample_rate: int = SAMPLE_RATE) -> None:
     with wave.open(str(path), "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
-        f.setframerate(SAMPLE_RATE)
+        f.setframerate(sample_rate)
         frames = b"".join(struct.pack("<h", int(s * 32767)) for s in samples)
         f.writeframes(frames)
 
@@ -84,6 +137,14 @@ def main() -> None:
             continue
         print(f"génération : {path}")
         write_wav(path, render_loop(bpm))
+
+    for name, root_pc, minor in KEYS:
+        path = out_dir / f"loop_key_{name}.wav"
+        if path.exists():
+            print(f"existe déjà : {path}")
+            continue
+        print(f"génération : {path}")
+        write_wav(path, render_key_loop(root_pc, minor), KEY_SAMPLE_RATE)
 
     print("corpus prêt.")
 

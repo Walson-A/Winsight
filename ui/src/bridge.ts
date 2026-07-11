@@ -33,6 +33,11 @@ export interface SampleAnalysisState {
   rmsDb: number;
   crestDb: number;
   spectralCentroidHz: number;
+  keyValid: boolean;
+  keyName: string;
+  keyCamelot: string;
+  keyStrength: number;
+  keyMargin: number;
 }
 
 declare global {

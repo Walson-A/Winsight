@@ -38,22 +38,15 @@ def parse_output(text: str) -> dict[str, dict[str, str]]:
     return results
 
 
-def main() -> int:
-    cli = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_CLI
-    if not cli.exists():
-        print(f"CLI introuvable : {cli} (builder d'abord)")
-        return 2
+KEY_NAME_TO_DISPLAY = {
+    "Cmaj": "C maj", "Gmaj": "G maj", "Fmaj": "F maj", "Bbmaj": "A# maj",
+    "Amin": "A min", "Emin": "E min", "Dmin": "D min", "Fsmin": "F# min",
+}
 
-    wavs = sorted(CORPUS.glob("loop_*bpm.wav"))
-    if not wavs:
-        print("corpus vide — lancer tests/generate_corpus.py d'abord")
-        return 2
+KEY_PROFILES = ["keyfinder", "krumhansl", "temperley", "shaath", "edma"]
 
-    output = subprocess.run(
-        [str(cli), *[str(w) for w in wavs]], capture_output=True, text=True, cwd=ROOT
-    )
-    results = parse_output(output.stdout)
 
+def check_bpm(wavs, results) -> tuple[int, int, int]:
     ok = octave = fail = 0
     for wav in wavs:
         truth = float(re.search(r"loop_(\d+)bpm", wav.name).group(1))
@@ -80,9 +73,67 @@ def main() -> int:
             print(f"FAIL    {wav.name} : {bpm:.2f}, candidats {candidates} (vérité {truth:.0f})")
             fail += 1
 
-    total = ok + octave + fail
-    print(f"\nrésultat : {ok} OK, {octave} OCTAVE, {fail} FAIL sur {total}")
-    return 1 if fail else 0
+    return ok, octave, fail
+
+
+def check_keys(wavs, results) -> int:
+    """Compare la tonalité détectée par chaque profil ; retourne le nombre
+    d'échecs du profil par défaut (champ key=)."""
+    per_profile = {p: 0 for p in KEY_PROFILES}
+    default_fail = 0
+
+    for wav in wavs:
+        truth = KEY_NAME_TO_DISPLAY[re.search(r"loop_key_(\w+)", wav.name).group(1)]
+        entry = results.get(wav.name)
+        if entry is None or entry.get("valid") != "1":
+            print(f"FAIL    {wav.name} : pas de résultat valide")
+            default_fail += 1
+            continue
+
+        detected = entry.get("key", "?")
+        status = "OK  " if detected == truth else "FAIL"
+        if detected != truth:
+            default_fail += 1
+        margin = entry.get("key_margin", "?")
+        print(f"{status}    {wav.name} : {detected} (vérité {truth}, marge {margin})")
+
+        for profile in KEY_PROFILES:
+            if entry.get(f"key_{profile}") == truth:
+                per_profile[profile] += 1
+
+    total = len(wavs)
+    print("\nprécision par profil : "
+          + ", ".join(f"{p} {per_profile[p]}/{total}" for p in KEY_PROFILES))
+    return default_fail
+
+
+def main() -> int:
+    cli = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_CLI
+    if not cli.exists():
+        print(f"CLI introuvable : {cli} (builder d'abord)")
+        return 2
+
+    bpm_wavs = sorted(CORPUS.glob("loop_*bpm.wav"))
+    key_wavs = sorted(CORPUS.glob("loop_key_*.wav"))
+    if not bpm_wavs and not key_wavs:
+        print("corpus vide — lancer tests/generate_corpus.py d'abord")
+        return 2
+
+    output = subprocess.run(
+        [str(cli), *[str(w) for w in bpm_wavs + key_wavs]],
+        capture_output=True, text=True, cwd=ROOT,
+    )
+    results = parse_output(output.stdout)
+
+    print("── BPM ──")
+    ok, octave, fail = check_bpm(bpm_wavs, results)
+    print(f"\nBPM : {ok} OK, {octave} OCTAVE, {fail} FAIL sur {ok + octave + fail}")
+
+    print("\n── Tonalité ──")
+    key_fail = check_keys(key_wavs, results)
+    print(f"tonalité (profil par défaut) : {len(key_wavs) - key_fail}/{len(key_wavs)}")
+
+    return 1 if (fail or key_fail) else 0
 
 
 if __name__ == "__main__":

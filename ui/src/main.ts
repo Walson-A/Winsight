@@ -12,7 +12,7 @@ import {
 import { divisionLabel, divisionMs, reverbTimes, type Division } from "./reverbCalc";
 import { AMBIENCES, PRESETS, SOURCES, type AmbienceId, type SourceId } from "./presets";
 import { resolveBpm, type BpmSourceId } from "./bpmSource";
-import { brightness, level, percussiveness, type Trait } from "./soundTraits";
+import { brightness, keyConfidence, level, percussiveness, type Trait } from "./soundTraits";
 
 const el = <T extends HTMLElement>(id: string): T => {
   const node = document.getElementById(id);
@@ -43,6 +43,8 @@ const sampleStatus = el<HTMLSpanElement>("sample-status");
 const sampleResult = el<HTMLDivElement>("sample-result");
 const sampleBpmEl = el<HTMLSpanElement>("sample-bpm");
 const sampleBpmNote = el<HTMLSpanElement>("sample-bpm-note");
+const sampleKeyEl = el<HTMLSpanElement>("sample-key");
+const sampleKeyNote = el<HTMLSpanElement>("sample-key-note");
 const sampleDuration = el<HTMLSpanElement>("sample-duration");
 const sampleFormat = el<HTMLSpanElement>("sample-format");
 const bpmCandidatesEl = el<HTMLDivElement>("bpm-candidates");
@@ -229,6 +231,17 @@ function renderSample(): void {
       ? `candidat choisi : ${state.sampleBpm.toFixed(1)}`
       : "meilleure estimation"
     : "pas de tempo détectable (clip trop court ?)";
+
+  if (analysis.keyValid) {
+    sampleKeyEl.textContent = analysis.keyName;
+    const confidence = keyConfidence(analysis.keyStrength, analysis.keyMargin);
+    sampleKeyNote.textContent = `${analysis.keyCamelot} · ${confidence.label}`;
+    sampleKeyNote.title = confidence.advice;
+  } else {
+    sampleKeyEl.textContent = "—";
+    sampleKeyNote.textContent = "pas de tonalité détectable";
+    sampleKeyNote.title = "";
+  }
 
   const minutes = Math.floor(analysis.durationSeconds / 60);
   const seconds = analysis.durationSeconds - minutes * 60;
